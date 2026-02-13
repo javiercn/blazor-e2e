@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text;
+using System.Text.Json;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
@@ -28,8 +28,7 @@ public class GenerateE2EManifest : Task
     public override bool Execute()
     {
         var usePublished = IsPublished.Equals("true", StringComparison.OrdinalIgnoreCase);
-        var apps = new StringBuilder();
-        var first = true;
+        var manifest = new E2EManifestModel();
 
         foreach (var item in AppItems)
         {
@@ -37,16 +36,11 @@ public class GenerateE2EManifest : Task
             var projectPath = item.GetMetadata("FullPath");
             var publicUrl = item.GetMetadata("E2EPublicUrl") ?? "";
 
-            if (!first)
+            var entry = new E2EAppEntryModel
             {
-                apps.Append(",");
-            }
-
-            first = false;
-
-            apps.Append("\n    \"").Append(Escape(name)).Append("\": {");
-            apps.Append("\n      \"projectPath\": \"").Append(Escape(projectPath)).Append("\",");
-            apps.Append("\n      \"publicUrl\": \"").Append(Escape(publicUrl)).Append("\",");
+                ProjectPath = projectPath,
+                PublicUrl = publicUrl,
+            };
 
             if (usePublished)
             {
@@ -75,31 +69,22 @@ public class GenerateE2EManifest : Task
                     return false;
                 }
 
-                apps.Append("\n      \"published\": {");
-                apps.Append("\n        \"executable\": \"").Append(Escape(executable)).Append("\",");
-                apps.Append("\n        \"args\": \"").Append(Escape(args)).Append("\",");
-                apps.Append("\n        \"workingDirectory\": \"").Append(Escape(name)).Append("\"");
-                apps.Append("\n      },");
-            }
-            else
-            {
-                apps.Append("\n      \"published\": null,");
+                entry.Published = new E2EPublishedAppModel
+                {
+                    Executable = executable,
+                    Args = args,
+                    WorkingDirectory = name,
+                };
             }
 
-            apps.Append("\n      \"environmentVariables\": {}");
-            apps.Append("\n    }");
+            manifest.Apps[name] = entry;
         }
 
-        var json = "{\n  \"apps\": {" + apps.ToString() + "\n  }\n}";
+        var json = JsonSerializer.Serialize(manifest, E2EManifestJsonContext.Default.E2EManifestModel);
 
         Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath));
         File.WriteAllText(ManifestPath, json);
         Log.LogMessage(MessageImportance.High, "Generated E2E manifest: {0}", ManifestPath);
         return true;
-    }
-
-    private static string Escape(string s)
-    {
-        return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
     }
 }
