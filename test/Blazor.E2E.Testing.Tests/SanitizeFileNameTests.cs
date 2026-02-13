@@ -111,8 +111,8 @@ public class SanitizeFileNameTests
         // Act
         var result = PlaywrightExtensions.SanitizeFileName(displayName);
 
-        // Assert — must not contain any invalid file name chars
-        var invalidChars = Path.GetInvalidFileNameChars();
+        // Assert — must not contain any cross-platform invalid file name chars
+        char[] invalidChars = ['\\', '/', ':', '*', '?', '"', '<', '>', '|', '\0'];
         Assert.DoesNotContain(result, c => invalidChars.Contains(c));
     }
 }

@@ -129,13 +129,26 @@ public class ServerInstance : IAsyncDisposable
         _ = DrainStreamAsync(_process.StandardOutput, $"[{AppName}:{Id}] ");
         _ = DrainStreamAsync(_process.StandardError, $"[{AppName}:{Id} ERR] ");
 
-        // Wait for the app to signal readiness via the callback, with timeout as fallback
+        // Wait for the app to signal readiness via the callback, with timeout as fallback.
+        // Also monitor for early process exit to fail fast with diagnostics.
         var timeoutTask = Task.Delay(options.ReadinessTimeoutMs);
-        var completed = await Task.WhenAny(readySignal, timeoutTask);
+        var processExitTask = _process.WaitForExitAsync();
+        var completed = await Task.WhenAny(readySignal, timeoutTask, processExitTask);
+
+        if (completed == processExitTask)
+        {
+            throw new InvalidOperationException(
+                $"App '{AppName}' process exited with code {_process.ExitCode} before signaling readiness. " +
+                $"Project: {appEntry.ProjectPath ?? "(published)"}. " +
+                $"Check the [ERR] output above for details.");
+        }
+
         if (completed == timeoutTask)
         {
             throw new TimeoutException(
-                $"App '{AppName}' did not signal readiness within {options.ReadinessTimeoutMs}ms.");
+                $"App '{AppName}' did not signal readiness within {options.ReadinessTimeoutMs}ms. " +
+                $"Process still running: {!_process.HasExited}. " +
+                $"Project: {appEntry.ProjectPath ?? "(published)"}.");
         }
     }
 
