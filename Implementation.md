@@ -389,3 +389,68 @@ Ported the `02-service-overrides` prototype from `tmp/blazor-e2e-testing/samples
 ### Commit
 
 `Port sample 02-service-overrides` — pushed to `main`.
+
+---
+
+## Phase 7: Integration Test Samples — 04-render-modes (Step 23, third sample)
+
+### Step 23 (continued) — Port sample 04-render-modes
+
+Ported the `04-render-modes` prototype from `tmp/blazor-e2e-testing/samples/04-render-modes/` into `test/samples/` as an integration test that validates all Blazor render modes (SSR, Server, WASM, Auto) and cross-mode navigation.
+
+**Created projects:**
+
+| Project | Path | Description |
+|---|---|---|
+| `RenderModesApp` | `test/samples/RenderModesApp/` | Blazor web app (net10.0) with SSR, InteractiveServer, InteractiveWebAssembly, InteractiveAuto pages |
+| `RenderModesApp.Client` | `test/samples/RenderModesApp.Client/` | Blazor WebAssembly client project with WASM and Auto render mode pages |
+| `RenderModesApp.E2E.Tests` | `test/samples/RenderModesApp.E2E.Tests/` | xUnit V3 + Playwright E2E test project |
+
+**RenderModesApp structure (server project):**
+- `Program.cs` — Registers razor components with all three render modes (`AddInteractiveServerComponents`, `AddInteractiveWebAssemblyComponents`) and maps client assembly
+- `Components/App.razor` — Root HTML shell with `<ImportMap />` for WASM module support
+- `Components/Routes.razor` — Router with client assembly for WASM page discovery
+- `Components/Pages/Home.razor` — Static SSR home page
+- `Components/Pages/StaticInfo.razor` — Static SSR page with `#static-content` div showing environment info
+- `Components/Pages/ServerCounter.razor` — `@rendermode InteractiveServer` counter
+- `Components/Pages/Weather.razor` — `[StreamRendering]` weather page with async data loading
+- `Components/Layout/MainLayout.razor` — Layout with sidebar NavMenu
+- `Components/Layout/NavMenu.razor` — Navigation with links to all pages (Home, Counter, Weather, Server Counter, WASM Counter, Static Info)
+
+**RenderModesApp.Client structure (WASM project):**
+- `RenderModesApp.Client.csproj` — `Microsoft.NET.Sdk.BlazorWebAssembly` SDK, `CompressionEnabled=false` (workaround for .NET 10 SDK bug)
+- `Program.cs` — Standard `WebAssemblyHostBuilder` entry point
+- `Pages/Counter.razor` — `@rendermode InteractiveAuto` counter
+- `Pages/WasmCounter.razor` — `@rendermode InteractiveWebAssembly` counter
+
+**RenderModesApp.E2E.Tests structure:**
+- `Fixtures/E2ETestAssembly.cs` — Marker type for `ServerFixture<T>`
+- `Fixtures/E2ECollection.cs` — Collection definition (`ICollectionFixture<ServerFixture<E2ETestAssembly>>`)
+- `Tests/RenderModeTests.cs` — 6 tests covering all render modes
+
+**Tests (6):**
+
+| Test | Validates |
+|---|---|
+| `StaticSSR_RendersContent` | SSR page renders `#static-content` with environment info |
+| `StaticSSR_WeatherPage_StreamRenders` | `[StreamRendering]` page streams 5 forecast rows after async delay |
+| `InteractiveServer_CounterWorks` | SignalR-based counter increments (poll-click until circuit ready) |
+| `InteractiveWebAssembly_CounterWorks` | WASM counter increments (30s deadline for runtime download) |
+| `InteractiveAuto_CounterWorks` | Auto mode counter works (Server on first load, WASM after caching) |
+| `Navigation_AcrossRenderModes_Works` | Cross-mode nav: Static Info → Server Counter → Counter → WASM Counter → Home |
+
+**Key adaptations from prototype:**
+- Namespace: `BlazorE2E.Infrastructure` → `Blazor.E2E.Testing.Infrastructure`
+- Collection name: `E2EAppCollection` → `E2ECollection` (matching repo convention)
+- `Task.Delay` uses `TestContext.Current.CancellationToken` for proper cancellation
+- Package versions managed via CPM (added `Microsoft.AspNetCore.Components.WebAssembly` 10.0.2 and `Microsoft.AspNetCore.Components.WebAssembly.Server` 10.0.2 to `Directory.Packages.props`)
+- Test project imports `eng/targets/Blazor.E2E.Testing.props` and `.targets`
+- Simplified layout: removed ReconnectModal, Error/NotFound pages (not tested); kept NavMenu for cross-mode navigation test
+- NavMenu simplified: removed responsive toggler checkbox, `.nav-scrollable` always visible (no CSS hide/show needed for Playwright tests)
+
+**Solution update:**
+- Added `RenderModesApp`, `RenderModesApp.Client`, and `RenderModesApp.E2E.Tests` to `blazor-e2e.slnx` under `/test/samples/`
+
+### Commit
+
+`Port sample 04-render-modes` — pushed to `main`.
