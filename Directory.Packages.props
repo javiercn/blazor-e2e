@@ -29,6 +29,9 @@
     <!-- Unit test mocking -->
     <PackageVersion Include="NSubstitute" Version="5.3.0" />
 
+    <!-- MSBuild task authoring -->
+    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="17.14.8" />
+
     <!-- SourceLink -->
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.103" />
   </ItemGroup>
