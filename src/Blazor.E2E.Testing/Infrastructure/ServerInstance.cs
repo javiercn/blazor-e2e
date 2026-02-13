@@ -22,6 +22,8 @@ public class ServerInstance : IAsyncDisposable
     private Process? _process;
     private readonly string _proxyUrl;
     private readonly Action<string>? _onDisposed;
+    private readonly StringBuilder _stdoutBuffer = new();
+    private readonly StringBuilder _stderrBuffer = new();
 
     /// <summary>
     /// Unique identifier for this server instance (used for <c>X-Test-Backend</c> header).
@@ -126,8 +128,8 @@ public class ServerInstance : IAsyncDisposable
         _process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Failed to start process for '{AppName}'.");
 
-        _ = DrainStreamAsync(_process.StandardOutput, $"[{AppName}:{Id}] ");
-        _ = DrainStreamAsync(_process.StandardError, $"[{AppName}:{Id} ERR] ");
+        _ = DrainStreamAsync(_process.StandardOutput, $"[{AppName}:{Id}] ", _stdoutBuffer);
+        _ = DrainStreamAsync(_process.StandardError, $"[{AppName}:{Id} ERR] ", _stderrBuffer);
 
         // Wait for the app to signal readiness via the callback, with timeout as fallback.
         // Also monitor for early process exit to fail fast with diagnostics.
@@ -137,18 +139,23 @@ public class ServerInstance : IAsyncDisposable
 
         if (completed == processExitTask)
         {
+            // Give drain tasks a moment to capture remaining output
+            await Task.Delay(100);
+            var output = GetCapturedOutput();
             throw new InvalidOperationException(
                 $"App '{AppName}' process exited with code {_process.ExitCode} before signaling readiness. " +
-                $"Project: {appEntry.ProjectPath ?? "(published)"}. " +
-                $"Check the [ERR] output above for details.");
+                $"Project: {appEntry.ProjectPath ?? "(published)"}.\n" +
+                $"--- Captured output ---\n{output}");
         }
 
         if (completed == timeoutTask)
         {
+            var output = GetCapturedOutput();
             throw new TimeoutException(
                 $"App '{AppName}' did not signal readiness within {options.ReadinessTimeoutMs}ms. " +
                 $"Process still running: {!_process.HasExited}. " +
-                $"Project: {appEntry.ProjectPath ?? "(published)"}.");
+                $"Project: {appEntry.ProjectPath ?? "(published)"}.\n" +
+                $"--- Captured output ---\n{output}");
         }
     }
 
@@ -213,12 +220,16 @@ public class ServerInstance : IAsyncDisposable
         return port;
     }
 
-    static async Task DrainStreamAsync(StreamReader reader, string prefix)
+    static async Task DrainStreamAsync(StreamReader reader, string prefix, StringBuilder buffer)
     {
         try
         {
             while (await reader.ReadLineAsync() is { } line)
             {
+                lock (buffer)
+                {
+                    buffer.AppendLine(line);
+                }
                 Console.WriteLine($"{prefix}{line}");
             }
         }
@@ -226,5 +237,27 @@ public class ServerInstance : IAsyncDisposable
         {
             // Process exited
         }
+    }
+
+    string GetCapturedOutput()
+    {
+        var sb = new StringBuilder();
+        lock (_stdoutBuffer)
+        {
+            if (_stdoutBuffer.Length > 0)
+            {
+                sb.AppendLine("[STDOUT]");
+                sb.Append(_stdoutBuffer);
+            }
+        }
+        lock (_stderrBuffer)
+        {
+            if (_stderrBuffer.Length > 0)
+            {
+                sb.AppendLine("[STDERR]");
+                sb.Append(_stderrBuffer);
+            }
+        }
+        return sb.Length > 0 ? sb.ToString() : "(no output captured)";
     }
 }
