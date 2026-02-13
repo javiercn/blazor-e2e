@@ -63,7 +63,7 @@ public class E2ECollection : ICollectionFixture<ServerFixture<E2ETestAssembly>>;
 
 ```bash
 dotnet build
-npx playwright install chromium
+pwsh test/MyApp.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium firefox webkit
 ```
 
 ### 5. Write your first test
@@ -217,13 +217,7 @@ Error: Executable doesn't exist at /path/to/chromium
 Install browsers after building the test project:
 
 ```bash
-npx playwright install chromium
-```
-
-Or install all browsers:
-
-```bash
-npx playwright install --with-deps
+pwsh test/MyApp.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium firefox webkit
 ```
 
 ### .NET 10 SDK compression build failure
@@ -271,7 +265,7 @@ await _page.GetByRole(AriaRole.Button, new() { Name = "Click me" }).ClickAsync()
 Failed tests save a `trace.zip` in the artifact directory. View it with:
 
 ```bash
-npx playwright show-trace test-artifacts/MyTest/trace.zip
+pwsh test/MyApp.E2E.Tests/bin/Debug/net10.0/playwright.ps1 show-trace test-artifacts/MyTest/trace.zip
 ```
 
 ## Requirements
@@ -279,7 +273,20 @@ npx playwright show-trace test-artifacts/MyTest/trace.zip
 - .NET 10 SDK or later
 - xUnit V3 (`xunit.v3` 3.2.2+)
 - `Microsoft.Playwright.Xunit.v3` 1.58.0+
-- Chromium browser (installed via `npx playwright install chromium`)
+- Playwright browsers (Chromium, Firefox, WebKit) installed via the `playwright.ps1` script in the test project's output directory
+
+### Running tests against a specific browser
+
+```bash
+# Default (chromium)
+dotnet test
+
+# Firefox
+dotnet test -- Playwright.BrowserName=firefox
+
+# WebKit
+dotnet test -- Playwright.BrowserName=webkit
+```
 
 ## License
 
