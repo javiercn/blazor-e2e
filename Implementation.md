@@ -575,3 +575,62 @@ Ported the `06-async-state` prototype from `tmp/blazor-e2e-testing/samples/06-as
 ### Commit
 
 `Port sample 06-async-state` — pushed to `main`.
+
+---
+
+## Phase 7: Integration Test Samples — 07-observability (Step 23, sixth sample)
+
+### Step 23 (continued) — Port sample 07-observability
+
+Ported the `07-observability` prototype from `tmp/blazor-e2e-testing/samples/07-observability/` into `test/samples/` as the final integration test sample — validates `TracedContext`, always-on tracing, conditional artifact retention, and the lower-level `WithArtifacts` + `TraceAsync` APIs.
+
+**Created projects:**
+
+| Project | Path | Description |
+|---|---|---|
+| `ObservabilityApp` | `test/samples/ObservabilityApp/` | Minimal Blazor web app (net10.0) with Home and Counter pages |
+| `ObservabilityApp.E2E.Tests` | `test/samples/ObservabilityApp.E2E.Tests/` | xUnit V3 + Playwright E2E test project with tracing tests |
+
+**ObservabilityApp structure:**
+- `Program.cs` — Blazor web app with interactive server components
+- `Components/App.razor` — Root component with minimal HTML shell
+- `Components/Routes.razor` — Router setup
+- `Components/Pages/Home.razor` — Home page with "Hello, world!" heading
+- `Components/Pages/Counter.razor` — Interactive server counter (`@rendermode InteractiveServer`)
+- `Components/Layout/MainLayout.razor` — Minimal layout
+- `wwwroot/app.css` — Basic styles
+
+**ObservabilityApp.E2E.Tests structure:**
+- `Fixtures/E2ETestAssembly.cs` — Marker type for `ServerFixture<T>`
+- `Fixtures/E2ECollection.cs` — Collection definition (`ICollectionFixture<ServerFixture<E2ETestAssembly>>`)
+- `Tests/TracingTests.cs` — 5 tests validating the tracing infrastructure
+
+**Tests (5):**
+
+| Test | Validates |
+|---|---|
+| `HomePage_WithTracing_DisplaysContent` | `NewTracedContextAsync` creates traced context; page title and heading render correctly |
+| `Counter_WithTracing_IncrementsOnClick` | Tracing active during interactive server counter test; `WaitForInteractiveAsync` + click |
+| `TracedContext_ContextProperty_ExposesUnderlyingContext` | `TracedContext.Context` property returns usable `IBrowserContext` for full API access |
+| `ManualTracing_TraceAndWithArtifacts_WorkTogether` | Lower-level `WithArtifacts()` + `TraceAsync()` APIs work independently from `NewTracedContextAsync` |
+| `ArtifactDirectory_IsCreated_WhenTracingStarts` | Artifact directory exists immediately after `NewTracedContextAsync` (before any navigation) |
+
+**What this sample validates:**
+- `NewTracedContextAsync` convenience method creates a fully-configured traced browser context with server routing and artifact capture
+- `TracedContext` wraps `IBrowserContext` + `TracingSession` and exposes `Context` property and `NewPageAsync()`
+- `TracingSession` starts tracing with screenshots, snapshots, and sources; conditionally retains or discards artifacts based on test outcome
+- Lower-level APIs (`WithArtifacts`, `TraceAsync`) can be composed manually
+- Artifact directories are created eagerly when tracing starts
+- Video recording gated behind `PLAYWRIGHT_RECORD_VIDEO=1` env var (tested implicitly via `WithArtifacts`)
+
+**Key design points:**
+- App project is intentionally minimal (same structure as MinimalApp) — the tests validate the _tracing infrastructure_, not app-specific behavior
+- All tests pass in CI (no intentionally-failing tests) — the conditional retention behavior is tested structurally (artifact directory creation, tracing lifecycle)
+- Test project uses CPM (no inline `Version` attributes)
+- Test project imports `eng/targets/Blazor.E2E.Testing.props` and `.targets`
+- One class per file; namespace `ObservabilityApp.E2E.Tests.*`
+- Updated `blazor-e2e.slnx` with both new projects under `/test/samples/`
+
+### Commit
+
+`Port sample 07-observability` — pushed to `main`.
