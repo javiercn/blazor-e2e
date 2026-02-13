@@ -29,6 +29,7 @@ Testing Blazor apps end-to-end requires a real browser, a running server, and a 
 - Playwright drives a real browser — Chromium, Firefox, or WebKit
 - `WaitForInteractiveAsync` knows when Blazor components are actually interactive
 - Replace DI services across process boundaries with compile-time validation
+- Test against published output — the same artifacts you ship to production
 - Traces and videos captured automatically, saved on failure, discarded on pass
 - Works in CI with a three-browser matrix out of the box
 
@@ -136,7 +137,7 @@ dotnet test -- Playwright.BrowserName=webkit  # WebKit
 | **Enhanced navigation** | Detect Blazor's `enhancedload` DOM patching events | [AsyncStateApp](test/samples/AsyncStateApp.E2E.Tests/) |
 | **Always-on tracing** | Playwright traces saved on failure, discarded on pass — zero config | [ObservabilityApp](test/samples/ObservabilityApp.E2E.Tests/) |
 | **Multi-browser CI** | Chromium, Firefox, and WebKit with a ready-made matrix strategy | All samples |
-| **Published app mode** | `UsePublishedApp=true` for ~2x faster startup in CI | [PublishedApp](test/samples/PublishedApp.E2E.Tests/) |
+| **Published app testing** | Test against the same published output you ship to production | [PublishedApp](test/samples/PublishedApp.E2E.Tests/) |
 
 ## API Guide
 
@@ -319,7 +320,7 @@ For details, see [docs/architecture.md](docs/architecture.md).
 
 | Property | Default | Description |
 |---|---|---|
-| `UsePublishedApp` | `false` | Publish apps at build time for ~2x faster startup. |
+| `UsePublishedApp` | `false` | Publish apps at build time and test against the published output. |
 | `CompressionEnabled` | `false` | Auto-set by the library. Workaround for .NET 10 SDK compression build bug. |
 
 ### `ServerStartOptions`
