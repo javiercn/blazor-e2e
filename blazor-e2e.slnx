@@ -1,5 +1,8 @@
 <Solution>
-  <Folder Name="/src/" />
+  <Folder Name="/src/">
+    <Project Path="src/Blazor.E2E.Testing/Blazor.E2E.Testing.csproj" />
+    <Project Path="src/Blazor.E2E.Testing.Generators/Blazor.E2E.Testing.Generators.csproj" />
+  </Folder>
   <Folder Name="/test/" />
   <Folder Name="/docs/" />
 </Solution>

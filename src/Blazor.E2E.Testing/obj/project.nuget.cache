@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "zb5nk6aYEfo=",
+  "success": true,
+  "projectFilePath": "D:\\work\\personal\\e2e-testing\\blazor-e2e\\src\\Blazor.E2E.Testing\\Blazor.E2E.Testing.csproj",
+  "expectedPackageFiles": [
+    "D:\\Nuget\\system.io.hashing\\8.0.0\\system.io.hashing.8.0.0.nupkg.sha512",
+    "D:\\Nuget\\yarp.reverseproxy\\2.3.0\\yarp.reverseproxy.2.3.0.nupkg.sha512"
+  ],
+  "logs": []
+}
