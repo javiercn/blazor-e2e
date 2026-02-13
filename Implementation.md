@@ -454,3 +454,60 @@ Ported the `04-render-modes` prototype from `tmp/blazor-e2e-testing/samples/04-r
 ### Commit
 
 `Port sample 04-render-modes` — pushed to `main`.
+
+---
+
+## Phase 7: Integration Test Samples — 05-published-app (Step 23, fourth sample)
+
+### Step 23 (continued) — Port sample 05-published-app
+
+Ported the `05-published-app` prototype from `tmp/blazor-e2e-testing/samples/05-published-app/` into `test/samples/` as an integration test that validates build-time publish via the E2E manifest and exe launch (~2x faster startup).
+
+**Created projects:**
+
+| Project | Path | Description |
+|---|---|---|
+| `PublishedApp` | `test/samples/PublishedApp/` | Standard Blazor web app (net10.0) with Home and Counter pages (same as MinimalApp) |
+| `PublishedApp.E2E.Tests` | `test/samples/PublishedApp.E2E.Tests/` | xUnit V3 + Playwright E2E test project with `UsePublishedApp=true` |
+
+**PublishedApp structure:**
+- `Program.cs` — Blazor web app with interactive server components (identical to MinimalApp)
+- `Components/App.razor` — Root component with minimal HTML shell
+- `Components/Routes.razor` — Router setup
+- `Components/Pages/Home.razor` — Home page with "Hello, world!" heading
+- `Components/Pages/Counter.razor` — Interactive server counter (`@rendermode InteractiveServer`)
+- `Components/Layout/MainLayout.razor` — Minimal layout
+- `wwwroot/app.css` — Basic styles
+
+**PublishedApp.E2E.Tests structure:**
+- `PublishedApp.E2E.Tests.csproj` — Key difference: `<UsePublishedApp>true</UsePublishedApp>` property
+- `Fixtures/E2ETestAssembly.cs` — Marker type for `ServerFixture<T>`
+- `Fixtures/E2ECollection.cs` — Collection definition (`ICollectionFixture<ServerFixture<E2ETestAssembly>>`)
+- `Tests/HomePageTests.cs` — 3 tests (same as MinimalApp but running against published app output)
+
+**Tests (3):**
+
+| Test | Validates |
+|---|---|
+| `HomePage_DisplaysTitle` | Page title is "Home" — app launches correctly from published exe |
+| `HomePage_HasHelloWorldHeading` | `<h1>` contains "Hello, world!" — SSR works from published output |
+| `CounterPage_IncrementsOnClick` | Counter button increments — Blazor Server circuit works from published app |
+
+**What this sample validates:**
+- The MSBuild targets (`Blazor.E2E.Testing.targets`) correctly publish the app at build time when `UsePublishedApp=true`
+- The published app is written to `$(OutputPath)/e2e-apps/PublishedApp/`
+- The E2E manifest includes published executable details (path, args, working directory)
+- `ServerInstance` launches the published exe directly instead of using `dotnet run`
+- The app functions identically when launched from published output (SSR, SignalR circuit, static assets)
+
+**Key design points:**
+- App project is intentionally identical to MinimalApp — the test validates the _launch mechanism_, not app-specific behavior
+- The only difference from MinimalApp.E2E.Tests is `<UsePublishedApp>true</UsePublishedApp>` in the test `.csproj`
+- Build output confirms publish step runs: `PublishedApp net10.0 succeeded → e2e-apps\PublishedApp\`
+- Test project uses CPM (no inline `Version` attributes)
+- Test project imports `eng/targets/Blazor.E2E.Testing.props` and `.targets`
+- Updated `blazor-e2e.slnx` with both new projects under `/test/samples/`
+
+### Commit
+
+`Port sample 05-published-app` — pushed to `main`.
