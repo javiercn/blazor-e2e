@@ -334,3 +334,58 @@ Created two files (one class per file):
 ### Commit
 
 `Phase 4: Playwright extensions & helpers (steps 15-18)` — pushed to `main`.
+
+---
+
+## Phase 7: Integration Test Samples — 02-service-overrides (Step 23, second sample)
+
+### Step 23 (continued) — Port sample 02-service-overrides
+
+Ported the `02-service-overrides` prototype from `tmp/blazor-e2e-testing/samples/02-service-overrides/` into `test/samples/` as a proper integration test that validates cross-process service overrides via `ConfigureServices<T>()` and `DiagnosticListener`.
+
+**Created projects:**
+
+| Project | Path | Description |
+|---|---|---|
+| `ServiceOverridesApp` | `test/samples/ServiceOverridesApp/` | Blazor web app (net10.0) with `IWeatherService` / `DefaultWeatherService` and a Weather page |
+| `ServiceOverridesApp.E2E.Tests` | `test/samples/ServiceOverridesApp.E2E.Tests/` | xUnit V3 + Playwright E2E test project with service override tests |
+
+**ServiceOverridesApp structure:**
+- `Program.cs` — Registers `IWeatherService` as singleton `DefaultWeatherService`
+- `Services/IWeatherService.cs` — Service interface
+- `Services/WeatherForecast.cs` — Forecast model
+- `Services/DefaultWeatherService.cs` — Default implementation (random data, 500ms delay)
+- `Components/Pages/Weather.razor` — Weather page with `[StreamRendering]`, displays forecasts in a table
+- `Components/Pages/Home.razor`, `Counter.razor` — Standard pages
+- `Components/App.razor`, `Routes.razor`, `_Imports.razor`, `Layout/MainLayout.razor` — Minimal Blazor shell (matching MinimalApp pattern)
+
+**ServiceOverridesApp.E2E.Tests structure:**
+- `Fixtures/E2ETestAssembly.cs` — Marker type for `ServerFixture<T>`
+- `Fixtures/E2ECollection.cs` — Collection definition
+- `ServiceOverrides/TestOverrides.cs` — Static `FakeWeather(IServiceCollection)` method that replaces `IWeatherService` with `FakeWeatherService`
+- `ServiceOverrides/FakeWeatherService.cs` — Deterministic fake returning one forecast (Date=2025-01-01, Temp=42°C, Summary="TestWeather")
+- `Tests/HomePageTests.cs` — 3 tests (title, heading, counter)
+- `Tests/WeatherServiceOverrideTests.cs` — 2 tests validating the override
+
+**Tests (5):**
+
+| Test | Class | Validates |
+|---|---|---|
+| `HomePage_DisplaysTitle` | `HomePageTests` | Page title is "Home" |
+| `HomePage_HasHelloWorldHeading` | `HomePageTests` | `<h1>` contains "Hello, world!" |
+| `CounterPage_IncrementsOnClick` | `HomePageTests` | Counter button increments after Blazor circuit connects |
+| `WeatherPage_ShowsFakeData` | `WeatherServiceOverrideTests` | Overridden service returns "TestWeather" / 42°C |
+| `WeatherPage_ShowsExactlyOneRow` | `WeatherServiceOverrideTests` | Overridden service returns exactly one forecast row |
+
+**Key design points:**
+- `HomePageTests` starts the server without service overrides (`StartServerAsync<App>()`)
+- `WeatherServiceOverrideTests` starts a separate server instance with overrides (`StartServerAsync<App>(options => options.ConfigureServices<TestOverrides>(...)`)
+- `ServerFixture` deduplicates server instances by app+options key, so both test classes can run in the same collection
+- One class per file: `TestOverrides` and `FakeWeatherService` split; `IWeatherService`, `WeatherForecast`, `DefaultWeatherService` each in separate files
+- Test project uses CPM (no inline `Version` attributes)
+- Test project imports `eng/targets/Blazor.E2E.Testing.props` and `.targets`
+- Updated `blazor-e2e.slnx` with both new projects under `/test/samples/`
+
+### Commit
+
+`Port sample 02-service-overrides` — pushed to `main`.
