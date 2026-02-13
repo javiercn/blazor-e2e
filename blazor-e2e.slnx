@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Blazor.E2E.Testing/Blazor.E2E.Testing.csproj" />
     <Project Path="src/Blazor.E2E.Testing.Generators/Blazor.E2E.Testing.Generators.csproj" />
+    <Project Path="src/Blazor.E2E.Testing.Tasks/Blazor.E2E.Testing.Tasks.csproj" />
   </Folder>
   <Folder Name="/test/samples/">
     <Project Path="test/samples/MinimalApp/MinimalApp.csproj" />

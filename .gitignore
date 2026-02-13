@@ -36,3 +36,4 @@ Thumbs.db
 ## Misc
 *.tmp
 *.log
+Dockerfile.ci-debug
