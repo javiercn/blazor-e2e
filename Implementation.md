@@ -92,3 +92,83 @@ Updated `blazor-e2e.slnx` to include both new projects under `/src/`.
 ### Commit
 
 `Phase 1: Source generator (steps 5-7)` — pushed to `main`.
+
+---
+
+## Phase 3: MSBuild Targets & Manifest Generation (Steps 12–14)
+
+### Step 12 — Targets file
+
+Created `eng/targets/Blazor.E2E.Testing.targets`:
+
+- Ported from the `PublishAppForE2E.targets` prototype
+- Defines `GenerateE2EManifest` inline task using `RoslynCodeTaskFactory` with `Type="Class"` for `ITaskItem[]` support
+- `PrepareE2EApps` target runs `AfterTargets="Build"`:
+  - Collects all `ProjectReference` items with `E2EApp=true` metadata
+  - Generates `{AssemblyName}.e2e-manifest.json` in `$(OutputPath)` with project paths and metadata
+  - When `UsePublishedApp=true`, publishes each app to `$(OutputPath)/e2e-apps/{AppName}/` and records executable details in the manifest
+  - Handles both native apphost (`{Name}.exe` / `{Name}`) and framework-dependent (`dotnet {Name}.dll`) launch modes
+- Importable directly by test projects during development via `<Import Project="../../eng/targets/Blazor.E2E.Testing.targets" />`
+
+### Step 13 — Props file
+
+Created `eng/targets/Blazor.E2E.Testing.props`:
+
+- `UsePublishedApp` defaults to `false` (test projects use `dotnet run` by default)
+- `CompressionEnabled` defaults to `false` — workaround for .NET 10 SDK `ApplyCompressionNegotiation` bug that causes build failures when publishing Blazor apps
+
+### Step 14 — NuGet pack layout
+
+Updated `src/Blazor.E2E.Testing/Blazor.E2E.Testing.csproj`:
+
+- Added `<None>` items with `Pack="true"` for both files:
+  - `eng/targets/Blazor.E2E.Testing.props` → `buildTransitive/net10.0/`
+  - `eng/targets/Blazor.E2E.Testing.targets` → `buildTransitive/net10.0/`
+- Using `buildTransitive` ensures consuming test projects auto-import props/targets via NuGet without manual configuration
+- Files are also directly importable via relative path for `ProjectReference`-based development
+
+### Commit
+
+`Phase 3: MSBuild targets & manifest generation (steps 12-14)` — pushed to `main`.
+
+---
+
+## Phase 2: App-side Services (Steps 9–10)
+
+### Step 9 — `TestReadinessHostingStartup`
+
+Replaced the stub in `src/Blazor.E2E.Testing/Infrastructure/TestReadinessHostingStartup.cs` with the full implementation ported from the prototype:
+
+- `IHostingStartup` that registers all app-side infrastructure services via `ConfigureServices`:
+  - `ReadinessNotificationService` (hosted service)
+  - `ParentProcessWatcher` (background service)
+  - `TestSessionContext` (scoped)
+  - `TestLockProvider` (singleton)
+  - `TestInfrastructureStartupFilter` (transient `IStartupFilter`)
+- Wires up `DiagnosticListener`-based service overrides when `E2E_TEST_SERVICES_TYPE` + `E2E_TEST_SERVICES_METHOD` env vars are set
+- Resolves the override type/method via reflection at startup and subscribes a `TestServiceOverrideObserver`
+- The `[assembly: HostingStartup]` attribute is **not** in this file — it's emitted by the source generator into the test assembly
+
+### Step 10 — App-side services
+
+Created six files in `src/Blazor.E2E.Testing/Infrastructure/`, each ported from the reference prototypes with namespace adapted to `Blazor.E2E.Testing.Infrastructure`:
+
+| Type | File | Description |
+|---|---|---|
+| `ReadinessNotificationService` | `ReadinessNotificationService.cs` | `IHostedService` — hooks `ApplicationStarted`, POSTs to `E2E_READY_URL` env var. Fire-and-forget with swallowed errors (test fixture has timeout fallback) |
+| `ParentProcessWatcher` | `ParentProcessWatcher.cs` | `BackgroundService` — reads `TEST_PARENT_PID` env var, polls `Process.HasExited` every 1s, calls `StopApplication()` on parent exit to prevent orphaned processes |
+| `TestServiceOverrideObserver` | `TestServiceOverrideObserver.cs` | `IObserver<DiagnosticListener>` — subscribes to `"Microsoft.Extensions.Hosting"` listener, nested `HostBuildingObserver` intercepts `"HostBuilding"` event and invokes `IHostBuilder.ConfigureServices()` with the reflection-resolved override method |
+| `TestInfrastructureStartupFilter` | `TestInfrastructureStartupFilter.cs` | `IStartupFilter` — injects middleware that: (1) reads `test-session-id` cookie into `TestSessionContext.Id`, (2) handles `POST /_test/lock/release?key=...` endpoint to complete named async gates |
+| `TestSessionContext` | `TestSessionContext.cs` | Scoped service — holds session ID from cookie, available to service overrides via DI |
+| `TestLockProvider` | `TestLockProvider.cs` | Singleton — `ConcurrentDictionary<string, TaskCompletionSource>` for named async gates. `WaitOn(key)` returns awaitable Task, `Release(key)` completes it. Race-safe: release-before-wait pre-creates a completed TCS |
+
+**Key adaptations from prototypes:**
+- Namespace: `BlazorE2E.Infrastructure` → `Blazor.E2E.Testing.Infrastructure`
+- One class per file (prototype had `ReadinessNotificationService` inline in the hosting startup file)
+- All types marked `internal` (not part of public API surface)
+- Removed `Console.WriteLine` debug logging from `TestInfrastructureStartupFilter` lock release handler
+- `TestLockProvider.WaitOn`/`Release` methods marked `internal` instead of `public`
+
+### Commit
+
+`Phase 2: App-side services (steps 9-10)` — pushed to `main`.
