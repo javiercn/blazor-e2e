@@ -6,6 +6,8 @@
   <Folder Name="/test/samples/">
     <Project Path="test/samples/MinimalApp/MinimalApp.csproj" />
     <Project Path="test/samples/MinimalApp.E2E.Tests/MinimalApp.E2E.Tests.csproj" />
+    <Project Path="test/samples/ServiceOverridesApp/ServiceOverridesApp.csproj" />
+    <Project Path="test/samples/ServiceOverridesApp.E2E.Tests/ServiceOverridesApp.E2E.Tests.csproj" />
   </Folder>
   <Folder Name="/docs/" />
 </Solution>
