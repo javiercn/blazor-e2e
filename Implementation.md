@@ -511,3 +511,67 @@ Ported the `05-published-app` prototype from `tmp/blazor-e2e-testing/samples/05-
 ### Commit
 
 `Port sample 05-published-app` — pushed to `main`.
+
+---
+
+## Phase 7: Integration Test Samples — 06-async-state (Step 23, fifth sample)
+
+### Step 23 (continued) — Port sample 06-async-state
+
+Ported the `06-async-state` prototype from `tmp/blazor-e2e-testing/samples/06-async-state/` into `test/samples/` as the most complex integration test sample — validates `ResourceLock` (prerendering), `TestLockClient` (async state control), and enhanced navigation.
+
+**Created projects:**
+
+| Project | Path | Description |
+|---|---|---|
+| `AsyncStateApp` | `test/samples/AsyncStateApp/` | Blazor web app (net10.0) with streaming weather page, interactive counter, and SSR home page |
+| `AsyncStateApp.E2E.Tests` | `test/samples/AsyncStateApp.E2E.Tests/` | xUnit V3 + Playwright E2E test project with async state, prerendering, and enhanced nav tests |
+
+**AsyncStateApp structure:**
+- `Program.cs` — Registers `IWeatherService` as singleton `DefaultWeatherService`, interactive server components
+- `Services/IWeatherService.cs` — Service interface
+- `Services/WeatherForecast.cs` — Forecast model
+- `Services/DefaultWeatherService.cs` — Default implementation (random data, 500ms delay)
+- `Components/Pages/Home.razor` — SSR home page
+- `Components/Pages/Counter.razor` — `@rendermode InteractiveServer` counter
+- `Components/Pages/Weather.razor` — `[StreamRendering]` weather page with async data loading via `IWeatherService`
+- `Components/App.razor`, `Routes.razor`, `_Imports.razor`, `Layout/MainLayout.razor`, `Layout/NavMenu.razor` — Minimal Blazor shell
+
+**AsyncStateApp.E2E.Tests structure:**
+- `Fixtures/E2ETestAssembly.cs` — Marker type for `ServerFixture<T>`
+- `Fixtures/E2ECollection.cs` — Collection definition
+- `ServiceOverrides/TestOverrides.cs` — Static `LockableWeather(IServiceCollection)` method that replaces `IWeatherService` with `LockableWeatherService`
+- `ServiceOverrides/LockableWeatherService.cs` — Weather service that awaits `TestLockProvider.WaitOn("{sessionId}:weather-data")` before returning deterministic data (2 forecasts: TestSunny/TestCloudy)
+- `Tests/AsyncStateTests.cs` — 2 tests for deterministic async state control
+- `Tests/EnhancedNavTests.cs` — 3 tests for enhanced navigation (DOM patching)
+- `Tests/PrerenderingTests.cs` — 2 tests for prerendering verification via `ResourceLock`
+
+**Tests (7):**
+
+| Test | Class | Validates |
+|---|---|---|
+| `WeatherPage_ShowsLoadingThenData_WhenLockReleased` | `AsyncStateTests` | `TestLockClient` gates streaming — loading state visible while locked, data streams after release |
+| `WeatherPage_ShowsExactRowCount_AfterLockRelease` | `AsyncStateTests` | `LockableWeatherService` returns exactly 2 deterministic rows |
+| `NavLink_TriggersEnhancedNavigation_ToCounterPage` | `EnhancedNavTests` | `WaitForEnhancedNavigationAsync()` detects DOM patching on Counter nav |
+| `NavLink_TriggersEnhancedNavigation_ToWeatherPage` | `EnhancedNavTests` | Enhanced nav works when navigating to streaming page |
+| `SequentialEnhancedNav_PatchesDOMMultipleTimes` | `EnhancedNavTests` | Three sequential enhanced navs (Home→Counter→Weather→Home) all patch correctly |
+| `HomePage_ShowsPrerenderContent_BeforeBlazorStarts` | `PrerenderingTests` | `ResourceLock` holds `blazor.web.js`, SSR content visible, then releases for interactivity |
+| `WeatherPage_ShowsLoadingState_BeforeBlazorStarts` | `PrerenderingTests` | Weather heading prerendered while Blazor script held, table appears after release |
+
+**Library changes — visibility fix:**
+- `TestLockProvider`: changed from `internal` to `public` (with `///` XML docs on class and members)
+- `TestSessionContext`: changed from `internal` to `public` (with `///` XML docs on class and property)
+- These types must be public because test service overrides (like `LockableWeatherService`) inject them via constructor parameters
+
+**Key design points:**
+- `AsyncStateTests` starts the server with `LockableWeather` service override; `EnhancedNavTests` and `PrerenderingTests` use the default (no overrides)
+- `LockableWeatherService` uses `TestLockProvider.WaitOn()` gated by `TestSessionContext.Id` — no lock when no test session cookie
+- `ResourceLock` matches fingerprinted URLs via `new Regex("blazor\\.web.*\\.js")`
+- One class per file: `TestOverrides` and `LockableWeatherService` split (prototype had them in one file)
+- Simplified from prototype: removed `ReconnectModal`, `Error.razor`, `NotFound.razor`, exception handler middleware
+- `Console.WriteLine` debug logging removed from `LockableWeatherService` (was in prototype)
+- Updated `blazor-e2e.slnx` with both new projects under `/test/samples/`
+
+### Commit
+
+`Port sample 06-async-state` — pushed to `main`.
