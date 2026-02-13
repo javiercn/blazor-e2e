@@ -1,0 +1,207 @@
+<!--
+  Blazor.E2E.Testing.targets
+  ============================
+  Reusable MSBuild targets for E2E test projects. Generates a JSON manifest
+  describing all Blazor app projects under test and optionally publishes them at build time.
+
+  Usage (via NuGet — automatic):
+  ==============================
+  Add <PackageReference Include="Blazor.E2E.Testing" /> to the test project.
+  The props and targets are auto-imported via buildTransitive.
+
+  Usage (via ProjectReference — development):
+  ============================================
+  1. Import this file after the SDK import:
+       <Import Project="../../eng/targets/Blazor.E2E.Testing.targets" />
+
+  2. Tag each app ProjectReference with E2EApp metadata:
+       <ProjectReference Include="..\..\src\MyApp\MyApp.csproj">
+         <E2EApp>true</E2EApp>
+         <E2EPublicUrl>https://localhost:5001</E2EPublicUrl>  (optional)
+       </ProjectReference>
+
+  3. Build normally for dev mode (dotnet run):
+       dotnet test
+
+  4. Build with UsePublishedApp=true for published mode:
+       dotnet test -p:UsePublishedApp=true
+
+  What happens:
+  - On EVERY build, a manifest is generated at:
+      $(OutputPath)/<AssemblyName>.e2e-manifest.json
+    containing the absolute project paths and metadata for each E2EApp reference.
+
+  - When UsePublishedApp=true, each E2EApp is also published to:
+      $(OutputPath)/e2e-apps/<AppProjectName>/
+    and the manifest includes published executable details.
+
+  The test fixture (ServerFixture<T>) reads this manifest at runtime
+  to determine how to launch each app.
+-->
+<Project>
+
+  <!--
+    Custom inline task: GenerateE2EManifest
+    Writes a JSON manifest describing all E2E app projects.
+    Uses RoslynCodeTaskFactory with Type="Class" for ITaskItem[] support.
+  -->
+  <UsingTask
+    TaskName="GenerateE2EManifest"
+    TaskFactory="RoslynCodeTaskFactory"
+    AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <AppItems ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <ManifestPath ParameterType="System.String" Required="true" />
+      <E2EAppsOutputDir ParameterType="System.String" Required="true" />
+      <IsPublished ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Runtime.InteropServices" />
+      <Code Type="Class" Language="cs">
+<![CDATA[
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+
+public class GenerateE2EManifest : Task
+{
+    [Required]
+    public ITaskItem[] AppItems { get; set; }
+
+    [Required]
+    public string ManifestPath { get; set; }
+
+    [Required]
+    public string E2EAppsOutputDir { get; set; }
+
+    [Required]
+    public string IsPublished { get; set; }
+
+    public override bool Execute()
+    {
+        var usePublished = IsPublished.Equals("true", StringComparison.OrdinalIgnoreCase);
+        var apps = new System.Text.StringBuilder();
+        var first = true;
+
+        foreach (var item in AppItems)
+        {
+            var name = item.GetMetadata("Filename");
+            var projectPath = item.GetMetadata("FullPath");
+            var publicUrl = item.GetMetadata("E2EPublicUrl") ?? "";
+
+            if (!first) apps.Append(",");
+            first = false;
+
+            apps.Append("\n    \"").Append(Escape(name)).Append("\": {");
+            apps.Append("\n      \"projectPath\": \"").Append(Escape(projectPath)).Append("\",");
+            apps.Append("\n      \"publicUrl\": \"").Append(Escape(publicUrl)).Append("\",");
+
+            if (usePublished)
+            {
+                var publishDir = Path.Combine(E2EAppsOutputDir, name);
+                var exeSuffix = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ".exe" : "";
+                var appHostPath = Path.Combine(publishDir, name + exeSuffix);
+                var appDllPath = Path.Combine(publishDir, name + ".dll");
+
+                string executable;
+                string args;
+
+                if (File.Exists(appHostPath))
+                {
+                    executable = name + exeSuffix;
+                    args = "";
+                }
+                else if (File.Exists(appDllPath))
+                {
+                    executable = "dotnet";
+                    args = name + ".dll";
+                }
+                else
+                {
+                    Log.LogError("Could not find published app at '{0}'. Expected '{1}' or '{2}'.",
+                        publishDir, appHostPath, appDllPath);
+                    return false;
+                }
+
+                apps.Append("\n      \"published\": {");
+                apps.Append("\n        \"executable\": \"").Append(Escape(executable)).Append("\",");
+                apps.Append("\n        \"args\": \"").Append(Escape(args)).Append("\",");
+                apps.Append("\n        \"workingDirectory\": \"").Append(Escape(name)).Append("\"");
+                apps.Append("\n      },");
+            }
+            else
+            {
+                apps.Append("\n      \"published\": null,");
+            }
+
+            apps.Append("\n      \"environmentVariables\": {}");
+            apps.Append("\n    }");
+        }
+
+        var json = "{\n  \"apps\": {" + apps.ToString() + "\n  }\n}";
+
+        Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath));
+        File.WriteAllText(ManifestPath, json);
+        Log.LogMessage(MessageImportance.High, "Generated E2E manifest: {0}", ManifestPath);
+        return true;
+    }
+
+    static string Escape(string s)
+    {
+        return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    }
+}
+]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <!--
+    Target: PrepareE2EApps
+    Always runs after Build. Generates the E2E manifest and optionally publishes apps.
+  -->
+  <Target
+    Name="PrepareE2EApps"
+    AfterTargets="Build">
+
+    <!--
+      Compute absolute output paths INSIDE the target where $(OutputPath) is resolved.
+      $(MSBuildProjectDirectory) anchors paths to the test project.
+    -->
+    <PropertyGroup>
+      <_E2EAppsOutputDir>$(MSBuildProjectDirectory)\$(OutputPath)e2e-apps\</_E2EAppsOutputDir>
+      <_ManifestPath>$(MSBuildProjectDirectory)\$(OutputPath)$(AssemblyName).e2e-manifest.json</_ManifestPath>
+    </PropertyGroup>
+
+    <!-- Find all ProjectReferences tagged as E2E apps -->
+    <ItemGroup>
+      <_E2EAppProjects Include="@(ProjectReference)" Condition="'%(ProjectReference.E2EApp)' == 'true'" />
+    </ItemGroup>
+
+    <!-- Publish each E2E app project (only when UsePublishedApp=true) -->
+    <Message
+      Text="Publishing E2E app: %(_E2EAppProjects.Filename) → $(_E2EAppsOutputDir)%(_E2EAppProjects.Filename)\"
+      Importance="high"
+      Condition="'$(UsePublishedApp)' == 'true' and '@(_E2EAppProjects)' != ''" />
+
+    <MSBuild
+      Projects="@(_E2EAppProjects)"
+      Targets="Publish"
+      Properties="PublishDir=$(_E2EAppsOutputDir)%(_E2EAppProjects.Filename)\;Configuration=$(Configuration)"
+      Condition="'$(UsePublishedApp)' == 'true' and '@(_E2EAppProjects)' != ''" />
+
+    <!-- Generate manifest (always — includes project paths, optionally published info) -->
+    <GenerateE2EManifest
+      AppItems="@(_E2EAppProjects)"
+      ManifestPath="$(_ManifestPath)"
+      E2EAppsOutputDir="$(_E2EAppsOutputDir)"
+      IsPublished="$(UsePublishedApp)"
+      Condition="'@(_E2EAppProjects)' != ''" />
+
+  </Target>
+
+</Project>
