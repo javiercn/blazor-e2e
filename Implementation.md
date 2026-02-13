@@ -205,3 +205,60 @@ Created six files in `src/Blazor.E2E.Testing/Infrastructure/`, ported from the r
 ### Commit
 
 `Phase 2: Server lifecycle — test-side hosting (step 11)` — pushed to `main`.
+
+---
+
+## Phase 7: Integration Test Samples — 01-minimal (Step 23, first sample)
+
+### Step 23 (partial) — Port sample 01-minimal
+
+Ported the `01-minimal` prototype from `tmp/blazor-e2e-testing/samples/01-minimal/` into `test/samples/` as a proper integration test.
+
+**Created projects:**
+
+| Project | Path | Description |
+|---|---|---|
+| `MinimalApp` | `test/samples/MinimalApp/` | Standard Blazor web app (net10.0) with Home and Counter pages |
+| `MinimalApp.E2E.Tests` | `test/samples/MinimalApp.E2E.Tests/` | xUnit V3 + Playwright E2E test project |
+
+**MinimalApp structure:**
+- `Program.cs` — Blazor web app with interactive server components
+- `Components/App.razor` — Root component with minimal HTML shell
+- `Components/Routes.razor` — Router setup
+- `Components/Pages/Home.razor` — Home page with "Hello, world!" heading
+- `Components/Pages/Counter.razor` — Interactive server counter (`@rendermode InteractiveServer`)
+- `Components/Layout/MainLayout.razor` — Minimal layout
+- `wwwroot/app.css` — Basic styles
+
+**MinimalApp.E2E.Tests structure:**
+- `Fixtures/E2ETestAssembly.cs` — Marker type for `ServerFixture<T>`
+- `Fixtures/E2ECollection.cs` — Collection definition (`ICollectionFixture<ServerFixture<E2ETestAssembly>>`)
+- `Tests/HomePageTests.cs` — 3 tests ported from prototype
+
+**Tests (3):**
+
+| Test | Validates |
+|---|---|
+| `HomePage_DisplaysTitle` | Page title is "Home" |
+| `HomePage_HasHelloWorldHeading` | `<h1>` contains "Hello, world!" |
+| `CounterPage_IncrementsOnClick` | Counter button increments (polls until Blazor circuit is ready) |
+
+**Key adaptations from prototype:**
+- Namespace: `BlazorE2E.Infrastructure` → `Blazor.E2E.Testing.Infrastructure`
+- Test project references `Blazor.E2E.Testing` as `<ProjectReference>` (not linked shared files)
+- Test project imports `eng/targets/Blazor.E2E.Testing.props` and `.targets` for manifest generation
+- Package versions managed via CPM (no inline `Version` attributes)
+- One class per file: `E2ETestAssembly` and `E2ECollection` in separate files
+- `Task.Delay` uses `TestContext.Current.CancellationToken` (xUnit1051 fix)
+
+**Library additions:**
+- `PlaywrightExtensions.WithServerRouting()` — public extension method added to `Blazor.E2E.Testing.Infrastructure` (partial implementation of Step 15, needed for tests)
+- Moved `PackageId` and package metadata from `Directory.Build.props` to `Blazor.E2E.Testing.csproj` — fixed NuGet "Ambiguous project name" error when multiple projects shared the same `PackageId`
+
+**Repo cleanup:**
+- Added `.gitignore` for .NET projects (was missing)
+- Removed tracked `bin/` and `obj/` directories
+
+### Commit
+
+`Port sample 01-minimal integration test` — pushed to `main`.
