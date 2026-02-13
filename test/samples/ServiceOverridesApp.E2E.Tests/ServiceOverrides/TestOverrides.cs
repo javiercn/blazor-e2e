@@ -6,7 +6,8 @@ namespace ServiceOverridesApp.E2E.Tests.ServiceOverrides;
 // Static method service override (WAF-like pattern).
 // Registered via options.ConfigureServices<TestOverrides>(nameof(TestOverrides.FakeWeather))
 // which sends the class + method name as env vars to the app process.
-// The hosting startup uses reflection to find and invoke the specified method.
+// The source generator detects this callsite and emits a direct delegate reference,
+// avoiding reflection at runtime.
 class TestOverrides
 {
     public static void FakeWeather(IServiceCollection services)

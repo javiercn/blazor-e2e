@@ -28,7 +28,7 @@ class E2EManifest
         }
 
         var json = File.ReadAllText(manifestPath);
-        return JsonSerializer.Deserialize<E2EManifest>(json)
+        return JsonSerializer.Deserialize(json, E2EManifestJsonContext.Default.E2EManifest)
             ?? throw new InvalidOperationException($"Failed to deserialize E2E manifest: {manifestPath}");
     }
 }

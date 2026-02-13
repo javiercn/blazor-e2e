@@ -49,6 +49,8 @@
     <ProjectReference Include="../Blazor.E2E.Testing.Generators/Blazor.E2E.Testing.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Blazor.E2E.Testing.Tasks/Blazor.E2E.Testing.Tasks.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <!-- Pack the source generator into analyzers/ folder -->
@@ -57,6 +59,16 @@
       <None Include="../Blazor.E2E.Testing.Generators/bin/$(Configuration)/netstandard2.0/Blazor.E2E.Testing.Generators.dll"
             Pack="true"
             PackagePath="analyzers/dotnet/cs"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Pack the MSBuild task assembly into tasks/ folder -->
+  <Target Name="_IncludeTasksInPackage" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <None Include="../Blazor.E2E.Testing.Tasks/bin/$(Configuration)/netstandard2.0/Blazor.E2E.Testing.Tasks.dll"
+            Pack="true"
+            PackagePath="tasks/netstandard2.0"
             Visible="false" />
     </ItemGroup>
   </Target>

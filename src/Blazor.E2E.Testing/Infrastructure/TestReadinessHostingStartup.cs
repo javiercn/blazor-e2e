@@ -46,24 +46,76 @@ public class TestReadinessHostingStartup : IHostingStartup
 
         if (!string.IsNullOrEmpty(overrideTypeName) && !string.IsNullOrEmpty(overrideMethodName))
         {
-            var type = Type.GetType(overrideTypeName)
-                ?? throw new InvalidOperationException(
-                    $"Could not resolve service override type '{overrideTypeName}'. " +
-                    "Ensure the type name is assembly-qualified and the assembly is loadable.");
+            // Try the source-generated resolver first (no reflection on the target method)
+            Action<IServiceCollection>? configureServices = TryResolveViaGeneratedResolver(overrideTypeName, overrideMethodName);
 
-            var method = type.GetMethod(overrideMethodName,
-                    BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
-                    null, [typeof(IServiceCollection)], null)
-                ?? throw new InvalidOperationException(
-                    $"Could not find static method '{overrideMethodName}(IServiceCollection)' on type '{type.FullName}'.");
-
-            Action<IServiceCollection> configureServices = services =>
+            // Fall back to reflection if the resolver didn't handle it
+            if (configureServices is null)
             {
-                method.Invoke(null, [services]);
-            };
+                var type = Type.GetType(overrideTypeName)
+                    ?? throw new InvalidOperationException(
+                        $"Could not resolve service override type '{overrideTypeName}'. " +
+                        "Ensure the type name is assembly-qualified and the assembly is loadable.");
+
+                var method = type.GetMethod(overrideMethodName,
+                        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                        null, [typeof(IServiceCollection)], null)
+                    ?? throw new InvalidOperationException(
+                        $"Could not find static method '{overrideMethodName}(IServiceCollection)' on type '{type.FullName}'.");
+
+                configureServices = services =>
+                {
+                    method.Invoke(null, [services]);
+                };
+            }
 
             DiagnosticListener.AllListeners.Subscribe(
                 new TestServiceOverrideObserver(configureServices));
+        }
+    }
+
+    static Action<IServiceCollection>? TryResolveViaGeneratedResolver(
+        string overrideTypeName, string overrideMethodName)
+    {
+        try
+        {
+            // The generated resolver lives in the test assembly, which is identified
+            // by ASPNETCORE_HOSTINGSTARTUPASSEMBLIES (set by ServerInstance).
+            var assemblyName = Environment.GetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES");
+            if (string.IsNullOrEmpty(assemblyName))
+            {
+                return null;
+            }
+
+            Assembly? testAssembly = null;
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (asm.GetName().Name == assemblyName)
+                {
+                    testAssembly = asm;
+                    break;
+                }
+            }
+
+            if (testAssembly is null)
+            {
+                return null;
+            }
+
+            // The source generator emits this well-known type in every test assembly
+            var resolverType = testAssembly.GetType("Blazor.E2E.Testing.Generated.ServiceOverrideResolver");
+            if (resolverType is null)
+            {
+                return null;
+            }
+
+            var resolver = (IE2EServiceOverrideResolver)Activator.CreateInstance(resolverType)!;
+            return resolver.TryResolve(overrideTypeName, overrideMethodName);
+        }
+        catch
+        {
+            // If anything goes wrong with the generated resolver, fall back to reflection
+            return null;
         }
     }
 }
