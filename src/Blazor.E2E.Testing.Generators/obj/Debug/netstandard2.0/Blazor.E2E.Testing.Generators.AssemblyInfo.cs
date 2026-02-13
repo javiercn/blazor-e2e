@@ -15,7 +15,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyDescriptionAttribute(("Cross-render-mode E2E testing library for Blazor using Playwright, xUnit V3, and " +
     "YARP."))]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e065253e5caebe2b7f8ad6155d89997af27bb297")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+76cbaef018779856344572bb044d1319ed481b2c")]
 [assembly: System.Reflection.AssemblyProductAttribute("Blazor.E2E.Testing.Generators")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Blazor.E2E.Testing.Generators")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

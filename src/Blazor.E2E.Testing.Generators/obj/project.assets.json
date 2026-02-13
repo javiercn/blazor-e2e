@@ -1473,11 +1473,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "d:\\work\\personal\\e2e-testing\\blazor-e2e\\src\\Blazor.E2E.Testing.Generators\\Blazor.E2E.Testing.Generators.csproj",
+      "projectUniqueName": "D:\\work\\personal\\e2e-testing\\blazor-e2e\\src\\Blazor.E2E.Testing.Generators\\Blazor.E2E.Testing.Generators.csproj",
       "projectName": "Blazor.E2E.Testing",
-      "projectPath": "d:\\work\\personal\\e2e-testing\\blazor-e2e\\src\\Blazor.E2E.Testing.Generators\\Blazor.E2E.Testing.Generators.csproj",
+      "projectPath": "D:\\work\\personal\\e2e-testing\\blazor-e2e\\src\\Blazor.E2E.Testing.Generators\\Blazor.E2E.Testing.Generators.csproj",
       "packagesPath": "D:\\Nuget",
-      "outputPath": "d:\\work\\personal\\e2e-testing\\blazor-e2e\\src\\Blazor.E2E.Testing.Generators\\obj\\",
+      "outputPath": "D:\\work\\personal\\e2e-testing\\blazor-e2e\\src\\Blazor.E2E.Testing.Generators\\obj\\",
       "projectStyle": "PackageReference",
       "centralPackageVersionsManagementEnabled": true,
       "CentralPackageTransitivePinningEnabled": true,
@@ -1485,7 +1485,7 @@
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
       ],
       "configFilePaths": [
-        "d:\\work\\personal\\e2e-testing\\blazor-e2e\\NuGet.Config",
+        "D:\\work\\personal\\e2e-testing\\blazor-e2e\\NuGet.Config",
         "C:\\Users\\jacalvar\\AppData\\Roaming\\NuGet\\NuGet.Config",
         "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
         "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
@@ -1540,6 +1540,7 @@
           "NSubstitute": "5.3.0",
           "xunit.runner.visualstudio": "3.1.5",
           "xunit.v3": "3.2.2",
+          "xunit.v3.extensibility.core": "3.2.2",
           "Yarp.ReverseProxy": "2.3.0"
         },
         "imports": [
