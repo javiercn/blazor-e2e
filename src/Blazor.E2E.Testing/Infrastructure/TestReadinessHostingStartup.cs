@@ -5,17 +5,27 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Blazor.E2E.Testing.Infrastructure;
 
-// Injected into the Blazor app via ASPNETCORE_HOSTINGSTARTUPASSEMBLIES env var.
-// Adds:
-//   - Readiness notification service that POSTs to the test harness when the app starts
-//   - Parent PID watcher for auto-termination on test crash
-//   - TestSessionContext + TestLockProvider + middleware for deterministic async state control
-//   - Static method service overrides (when E2E_TEST_SERVICES_TYPE + E2E_TEST_SERVICES_METHOD are set)
-//
-// The [assembly: HostingStartup] attribute is NOT in this file — it is emitted by the
-// source generator into the consuming test assembly.
-internal class TestReadinessHostingStartup : IHostingStartup
+/// <summary>
+/// <see cref="IHostingStartup"/> that registers all E2E test infrastructure
+/// services into the Blazor app under test. Injected via the
+/// <c>ASPNETCORE_HOSTINGSTARTUPASSEMBLIES</c> environment variable.
+/// </summary>
+/// <remarks>
+/// <para>Registers:</para>
+/// <list type="bullet">
+///   <item>Readiness notification service that POSTs to the test harness when the app starts</item>
+///   <item>Parent PID watcher for auto-termination on test crash</item>
+///   <item><see cref="TestSessionContext"/> + <see cref="TestLockProvider"/> + middleware for deterministic async state control</item>
+///   <item>Static method service overrides (when <c>E2E_TEST_SERVICES_TYPE</c> + <c>E2E_TEST_SERVICES_METHOD</c> are set)</item>
+/// </list>
+/// <para>
+/// The <c>[assembly: HostingStartup]</c> attribute is NOT in this file — it is emitted by the
+/// source generator into the consuming test assembly.
+/// </para>
+/// </remarks>
+public class TestReadinessHostingStartup : IHostingStartup
 {
+    /// <inheritdoc />
     public void Configure(IWebHostBuilder builder)
     {
         builder.ConfigureServices(services =>

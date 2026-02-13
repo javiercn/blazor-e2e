@@ -41,6 +41,20 @@
 <Project>
 
   <!--
+    Source generator: emit StartupHook + HostingStartupAttribute into test assemblies.
+    When consumed via NuGet, the generator is auto-included from analyzers/dotnet/cs/.
+    When consumed via ProjectReference (development), this adds the generator explicitly.
+  -->
+  <PropertyGroup>
+    <_E2EGeneratorProject>$(MSBuildThisFileDirectory)..\..\src\Blazor.E2E.Testing.Generators\Blazor.E2E.Testing.Generators.csproj</_E2EGeneratorProject>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(_E2EGeneratorProject)')">
+    <ProjectReference Include="$(_E2EGeneratorProject)"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!--
     Custom inline task: GenerateE2EManifest
     Writes a JSON manifest describing all E2E app projects.
     Uses RoslynCodeTaskFactory with Type="Class" for ITaskItem[] support.
@@ -173,8 +187,8 @@ public class GenerateE2EManifest : Task
       $(MSBuildProjectDirectory) anchors paths to the test project.
     -->
     <PropertyGroup>
-      <_E2EAppsOutputDir>$(MSBuildProjectDirectory)\$(OutputPath)e2e-apps\</_E2EAppsOutputDir>
-      <_ManifestPath>$(MSBuildProjectDirectory)\$(OutputPath)$(AssemblyName).e2e-manifest.json</_ManifestPath>
+      <_E2EAppsOutputDir>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(OutputPath)', 'e2e-apps'))</_E2EAppsOutputDir>
+      <_ManifestPath>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(OutputPath)', '$(AssemblyName).e2e-manifest.json'))</_ManifestPath>
     </PropertyGroup>
 
     <!-- Find all ProjectReferences tagged as E2E apps -->
@@ -184,14 +198,14 @@ public class GenerateE2EManifest : Task
 
     <!-- Publish each E2E app project (only when UsePublishedApp=true) -->
     <Message
-      Text="Publishing E2E app: %(_E2EAppProjects.Filename) → $(_E2EAppsOutputDir)%(_E2EAppProjects.Filename)\"
+      Text="Publishing E2E app: %(_E2EAppProjects.Filename) → $([System.IO.Path]::Combine('$(_E2EAppsOutputDir)', '%(_E2EAppProjects.Filename)'))"
       Importance="high"
       Condition="'$(UsePublishedApp)' == 'true' and '@(_E2EAppProjects)' != ''" />
 
     <MSBuild
       Projects="@(_E2EAppProjects)"
       Targets="Publish"
-      Properties="PublishDir=$(_E2EAppsOutputDir)%(_E2EAppProjects.Filename)\;Configuration=$(Configuration)"
+      Properties="PublishDir=$([System.IO.Path]::Combine('$(_E2EAppsOutputDir)', '%(_E2EAppProjects.Filename)'))/;Configuration=$(Configuration)"
       Condition="'$(UsePublishedApp)' == 'true' and '@(_E2EAppProjects)' != ''" />
 
     <!-- Generate manifest (always — includes project paths, optionally published info) -->
