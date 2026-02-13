@@ -8,14 +8,4 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <PackageId>Blazor.E2E.Testing</PackageId>
-    <Authors>Javier Calvarro Nelson</Authors>
-    <Description>Cross-render-mode E2E testing library for Blazor using Playwright, xUnit V3, and YARP.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/javiercn/blazor-e2e</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/javiercn/blazor-e2e</PackageProjectUrl>
-    <PackageTags>blazor;e2e;testing;playwright</PackageTags>
-  </PropertyGroup>
-
 </Project>

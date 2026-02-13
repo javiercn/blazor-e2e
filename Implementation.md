@@ -172,3 +172,36 @@ Created six files in `src/Blazor.E2E.Testing/Infrastructure/`, each ported from 
 ### Commit
 
 `Phase 2: App-side services (steps 9-10)` — pushed to `main`.
+
+---
+
+## Phase 2: Server Lifecycle — Test-side Hosting (Step 11)
+
+### Step 11 — Test-side hosting types
+
+Created six files in `src/Blazor.E2E.Testing/Infrastructure/`, ported from the reference prototypes with namespaces adapted to `Blazor.E2E.Testing.Infrastructure`:
+
+| Type | File | Visibility | Description |
+|---|---|---|---|
+| `ServerFixture<TTestAssembly>` | `ServerFixture.cs` | **public** | xUnit V3 `IAsyncLifetime` collection fixture. Manages YARP reverse proxy on a dynamic port with `InMemoryConfigProvider`. Exposes `/_ready/{token}` callback endpoint for push-based readiness. `StartServerAsync<TApp>()` with deduplication by app+options key |
+| `ServerInstance` | `ServerInstance.cs` | **public** | Individual app process lifecycle. `LaunchAsync()` via `dotnet run` or published exe. Sets `DOTNET_STARTUP_HOOKS`, `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES`, `E2E_READY_URL`, `TEST_PARENT_PID`, and service override env vars. Drains stdout/stderr. Awaits readiness TCS with configurable timeout |
+| `ServerStartOptions` | `ServerStartOptions.cs` | **public** | `ConfigureServices<T>(string methodName)` captures assembly-qualified type name + method name. `EnvironmentVariables` dictionary. `ReadinessTimeoutMs` (default 60s) |
+| `E2EManifest` | `E2EManifest.cs` | internal | JSON deserialization model for `{AssemblyName}.e2e-manifest.json`. Loads from `AppContext.BaseDirectory` |
+| `E2EAppEntry` | `E2EAppEntry.cs` | internal | Per-app entry in the manifest: project path, public URL, published app details, env vars |
+| `E2EPublishedApp` | `E2EPublishedApp.cs` | internal | Published app details: executable, args, working directory |
+
+**Package references added to `Blazor.E2E.Testing.csproj`:**
+- `xunit.v3.extensibility.core` (version 3.2.2 from CPM) — provides `IAsyncLifetime` without requiring `OutputType=Exe` (unlike the `xunit.v3` meta-package which enforces test project conventions)
+- `Microsoft.Playwright.Xunit.v3` (version 1.58.0 from CPM) — brings Playwright + xUnit V3 integration for later steps
+
+**CPM update (`Directory.Packages.props`):**
+- Added `xunit.v3.extensibility.core` version 3.2.2
+
+**Key design decisions:**
+- Used `xunit.v3.extensibility.core` instead of `xunit.v3` — the meta-package requires `OutputType=Exe` which breaks library projects
+- Public types (`ServerFixture`, `ServerInstance`, `ServerStartOptions`) have full `///` XML docs; internal types (`E2EManifest`, `E2EAppEntry`, `E2EPublishedApp`) do not, per coding guidelines
+- One class per file — `E2EManifest`/`E2EAppEntry`/`E2EPublishedApp` split from reference's single-file layout
+
+### Commit
+
+`Phase 2: Server lifecycle — test-side hosting (step 11)` — pushed to `main`.

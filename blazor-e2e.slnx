@@ -3,6 +3,9 @@
     <Project Path="src/Blazor.E2E.Testing/Blazor.E2E.Testing.csproj" />
     <Project Path="src/Blazor.E2E.Testing.Generators/Blazor.E2E.Testing.Generators.csproj" />
   </Folder>
-  <Folder Name="/test/" />
+  <Folder Name="/test/samples/">
+    <Project Path="test/samples/MinimalApp/MinimalApp.csproj" />
+    <Project Path="test/samples/MinimalApp.E2E.Tests/MinimalApp.E2E.Tests.csproj" />
+  </Folder>
   <Folder Name="/docs/" />
 </Solution>
