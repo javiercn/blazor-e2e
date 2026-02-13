@@ -12,6 +12,24 @@
     <PackageTags>blazor;e2e;testing;playwright</PackageTags>
   </PropertyGroup>
 
+  <!-- Package validation -->
+  <PropertyGroup>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <!-- SourceLink -->
+  <PropertyGroup>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <!-- Symbols -->
+  <PropertyGroup>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Blazor.E2E.Testing.Tests" />
   </ItemGroup>
@@ -22,6 +40,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Playwright.Xunit.v3" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />
     <PackageReference Include="xunit.v3.extensibility.core" />
     <PackageReference Include="Yarp.ReverseProxy" />
   </ItemGroup>
@@ -32,7 +51,18 @@
                       ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <!-- Pack the source generator into analyzers/ folder -->
+  <Target Name="_IncludeGeneratorInPackage" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <None Include="../Blazor.E2E.Testing.Generators/bin/$(Configuration)/netstandard2.0/Blazor.E2E.Testing.Generators.dll"
+            Pack="true"
+            PackagePath="analyzers/dotnet/cs"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../eng/targets/Blazor.E2E.Testing.props" Pack="true" PackagePath="buildTransitive/net10.0/" />
     <None Include="../../eng/targets/Blazor.E2E.Testing.targets" Pack="true" PackagePath="buildTransitive/net10.0/" />
   </ItemGroup>

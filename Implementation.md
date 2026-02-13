@@ -799,3 +799,77 @@ No code changes needed — XML docs are complete.
 ### Commit
 
 `Phase 8: Documentation (steps 25-27)` — pushed to `main`.
+
+---
+
+## Phase 10: Package Validation & Polish (Steps 31–33)
+
+### Step 31 — Package validation
+
+Updated `src/Blazor.E2E.Testing/Blazor.E2E.Testing.csproj` with package polish properties:
+
+**Package validation:**
+- `<EnablePackageValidation>true</EnablePackageValidation>` — API compatibility validation between versions (no baseline version for first release)
+- `<PackageReadmeFile>README.md</PackageReadmeFile>` — includes README in the NuGet package
+
+**SourceLink:**
+- `<PublishRepositoryUrl>true</PublishRepositoryUrl>` — embeds repository URL in the NuGet package
+- `<EmbedUntrackedSources>true</EmbedUntrackedSources>` — embeds source files not tracked by source control
+- `<PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />` — enables source debugging (version 10.0.103 from CPM)
+
+**Symbols:**
+- `<IncludeSymbols>true</IncludeSymbols>` — generates a `.snupkg` symbols package
+- `<SymbolPackageFormat>snupkg</SymbolPackageFormat>` — uses the NuGet symbol package format
+
+**README inclusion:**
+- `<None Include="../../README.md" Pack="true" PackagePath="/" />` — packs README.md at package root
+
+**Generator inclusion fix:**
+- Added `_IncludeGeneratorInPackage` target (`BeforeTargets="_GetPackageFiles"`) to explicitly include `Blazor.E2E.Testing.Generators.dll` in `analyzers/dotnet/cs/` — the `ProjectReference` with `OutputItemType="Analyzer"` handles build-time wiring but doesn't automatically place the DLL in the package
+
+**CPM update (`Directory.Packages.props`):**
+- Added `Microsoft.SourceLink.GitHub` version 10.0.103
+
+### Step 32 — NuGet package content verification
+
+Ran `dotnet pack -c Release` and extracted the `.nupkg` to verify contents:
+
+| Expected Path | Status |
+|---|---|
+| `lib/net10.0/Blazor.E2E.Testing.dll` | ✓ Present |
+| `lib/net10.0/Blazor.E2E.Testing.xml` | ✓ Present (XML docs) |
+| `analyzers/dotnet/cs/Blazor.E2E.Testing.Generators.dll` | ✓ Present |
+| `buildTransitive/net10.0/Blazor.E2E.Testing.props` | ✓ Present |
+| `buildTransitive/net10.0/Blazor.E2E.Testing.targets` | ✓ Present |
+| `README.md` | ✓ Present at root |
+| `Blazor.E2E.Testing.1.0.0.snupkg` | ✓ Symbols package generated |
+
+No unwanted files leak into the package — only the expected NuGet metadata files (`[Content_Types].xml`, `.nuspec`, `_rels/.rels`, `package/services/metadata/`) alongside the library content.
+
+### Step 33 — Consumer smoke test
+
+Verified package structure via Step 32 extraction (consumer smoke test is documented as optional/manual in the plan). The package layout is correct and ready for end-to-end NuGet consumption.
+
+### Commit
+
+`Phase 10: Package validation & polish (steps 31-33)` — pushed to `main`.
+
+---
+
+## Plan Complete
+
+All 10 phases (33 steps) of the Blazor.E2E.Testing library plan have been implemented:
+
+| Phase | Steps | Status |
+|---|---|---|
+| Phase 0: Repository & Solution Scaffolding | 2–4 | ✓ Complete |
+| Phase 1: Source Generator | 5–7 | ✓ Complete |
+| Phase 2: Core Library (App-side + Server Lifecycle) | 8–11 | ✓ Complete |
+| Phase 3: MSBuild Targets & Manifest Generation | 12–14 | ✓ Complete |
+| Phase 4: Playwright Extensions & Helpers | 15–18 | ✓ Complete |
+| Phase 5: xUnit V3 Integration | 19–20 | ✓ Complete (integrated into phases 2, 4, 7) |
+| Phase 6: Unit Tests | 21–22 | ✓ Complete (53 tests) |
+| Phase 7: Integration Test Samples | 23–24 | ✓ Complete (6 samples, ~26 tests) |
+| Phase 8: Documentation | 25–27 | ✓ Complete |
+| Phase 9: GitHub Actions CI | 28–30 | ✓ Complete |
+| Phase 10: Package Validation & Polish | 31–33 | ✓ Complete |
