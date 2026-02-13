@@ -741,3 +741,61 @@ Created `.github/dependabot.yml`:
 ### Commit
 
 `Phase 9: GitHub Actions CI (steps 28-30)` — pushed to `main`.
+
+---
+
+## Phase 8: Documentation (Steps 25–27)
+
+### Step 25 — README.md
+
+Replaced the placeholder `README.md` with a comprehensive document covering:
+
+- **Problem statement** — 1 paragraph explaining why `WebApplicationFactory` isn't sufficient for Blazor E2E testing
+- **Quick start** — 6-step guide: install package → create test project (`.csproj` with `<E2EApp>true</E2EApp>`) → define fixture boilerplate (`E2ETestAssembly`, `E2ECollection`) → install Playwright browsers → write first test (complete code sample using `ServerFixture<T>`, `StartServerAsync<App>()`, `WithServerRouting`, Playwright assertions) → run
+- **Feature table** — 10 features with descriptions and links to sample projects under `test/samples/`
+- **Architecture overview** — Text-based diagram showing test process (ServerFixture, YARP proxy, ServerInstance) and app process (injected services: ReadinessNotificationService, ParentProcessWatcher, TestSessionContext, TestLockProvider, TestInfrastructureStartupFilter, TestServiceOverrideObserver)
+- **Configuration reference** — Tables for environment variables (`PLAYWRIGHT_RECORD_VIDEO`), MSBuild properties (`UsePublishedApp`, `CompressionEnabled`), `ServerStartOptions` properties (`ReadinessTimeoutMs`, `EnvironmentVariables`), and manifest `<E2EApp>` metadata
+- **Troubleshooting** — 5 common issues: Playwright browser not installed, .NET 10 SDK compression build failure, app readiness timeout (with timeout tuning example), Blazor Server circuit delay (use `WaitForInteractiveAsync`), viewing Playwright traces
+- **Requirements** — .NET 10 SDK, xUnit V3, Playwright, Chromium
+- **License** — MIT
+
+### Step 26 — docs/architecture.md
+
+Created `docs/architecture.md` with 6 deep-dive sections:
+
+| Section | Content |
+|---|---|
+| **Injection Mechanism** | Three-layer injection: (1) source generator emits `StartupHook.g.cs` + `HostingStartupAttribute.g.cs` at compile time, (2) `DOTNET_STARTUP_HOOKS` loads test assembly before `Main()` and registers assembly resolver, (3) `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES` triggers hosting startup registration. Explains why alternatives (DOTNET_ADDITIONAL_DEPS, custom ALC) were rejected |
+| **YARP Proxy Routing** | Header-based routing via `X-Test-Backend`, `InMemoryConfigProvider` dynamic config, CDP-level header injection for WebSocket support, deduplication key computation |
+| **Readiness Protocol** | Push-based callback flow (10-step sequence), timeout safety net, parent process monitoring via `ParentProcessWatcher` |
+| **Service Override Protocol** | DiagnosticListener `"HostBuilding"` pattern, env var transport (`E2E_TEST_SERVICES_TYPE`/`E2E_TEST_SERVICES_METHOD`), reflection-based method invocation, last-registration-wins DI semantics |
+| **Async State Control Protocol** | Component table (TestLockProvider, TestSessionContext, TestInfrastructureStartupFilter, TestLockClient, AsyncLock), flow diagram (9-step sequence), explains why HTTP POST not Playwright JS, race safety, session isolation |
+| **Observability Pipeline** | TracingSession lifecycle (start → conditional save/discard based on TestState), TestState availability timing (CleaningUp phase), video recording opt-in, artifact directory structure |
+
+Also includes a **Resource Lock** section explaining prerendering verification via Playwright route interception.
+
+### Step 27 — XML doc comments
+
+Verified all 11 public types and their public members already have complete `///` XML documentation from previous implementation phases:
+
+| Type | Status |
+|---|---|
+| `ServerFixture<TTestAssembly>` | ✓ Class + all public members documented |
+| `ServerInstance` | ✓ Class + all public properties + `DisposeAsync` documented |
+| `ServerStartOptions` | ✓ Class + all public properties + `ConfigureServices` overloads documented |
+| `PlaywrightExtensions` | ✓ Class + all 11 public extension methods documented |
+| `ResourceLock` | ✓ Class + `CreateAsync`, `WaitForRequestAsync`, `ReleaseAsync`, `DisposeAsync` documented |
+| `TestLockClient` | ✓ Class + `CreateAsync`, `Lock` documented |
+| `AsyncLock` | ✓ Class + `ReleaseAsync`, `DisposeAsync` documented |
+| `TracedContext` | ✓ Class + `Context`, `Deconstruct`, `NewPageAsync`, `DisposeAsync` documented |
+| `TracingSession` | ✓ Class + `StartAsync`, `DisposeAsync` documented |
+| `TestLockProvider` | ✓ Class + `WaitOn`, `Release` documented |
+| `TestSessionContext` | ✓ Class + `Id` property documented |
+
+Internal types (`ReadinessNotificationService`, `ParentProcessWatcher`, `TestInfrastructureStartupFilter`, `TestServiceOverrideObserver`, `TestReadinessHostingStartup`, `E2EManifest`, `E2EAppEntry`, `E2EPublishedApp`) correctly have no XML docs per coding guidelines.
+
+No code changes needed — XML docs are complete.
+
+### Commit
+
+`Phase 8: Documentation (steps 25-27)` — pushed to `main`.
