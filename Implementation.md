@@ -686,3 +686,58 @@ Created `test/Blazor.E2E.Testing.Tests/Generators/StartupHookGeneratorTests.cs`:
 ### Commit
 
 `Phase 6: Unit tests (steps 21-22)` — pushed to `main`.
+
+---
+
+## Phase 9: GitHub Actions CI (Steps 28–30)
+
+### Step 28 — PR validation workflow
+
+Created `.github/workflows/ci.yml`:
+
+- **Trigger**: `push` to `main`, `pull_request` to `main`
+- **Runner**: `ubuntu-latest`
+- **Environment**: `DOTNET_NOLOGO`, `DOTNET_SKIP_FIRST_TIME_EXPERIENCE`, `DOTNET_CLI_TELEMETRY_OPTOUT` all set to suppress noise
+- **Steps**:
+  1. `actions/checkout@v4` — full checkout
+  2. `actions/setup-dotnet@v4` — .NET SDK from `global.json` (10.0.100)
+  3. `dotnet restore`
+  4. `dotnet build --no-restore -c Release`
+  5. `dotnet pack --no-build -c Release` — validates NuGet pack succeeds (generator + targets layout)
+  6. `npx playwright install --with-deps chromium` — installs Chromium browser + OS dependencies
+  7. `dotnet test --no-build -c Release --logger trx --results-directory TestResults` — runs all unit + integration tests
+  8. `actions/upload-artifact@v4` — uploads `TestResults/` (trx files) — runs `always()` to capture results on failure
+  9. `actions/upload-artifact@v4` — uploads `test/samples/**/TestResults/` (traces, videos from failed tests) — runs `always()`
+
+### Step 29 — Release workflow
+
+Created `.github/workflows/release.yml`:
+
+- **Trigger**: `push` tag `v*`
+- **Runner**: `ubuntu-latest`
+- **Permissions**: `contents: write` (required for GitHub Release creation)
+- **Steps**:
+  1. `actions/checkout@v4` — full checkout
+  2. `actions/setup-dotnet@v4` — .NET SDK from `global.json`
+  3. Extract version from tag — strips `v` prefix (`v1.0.0` → `1.0.0`) via `GITHUB_REF_NAME` parameter substitution, outputs as `steps.version.outputs.VERSION`
+  4. `dotnet restore`
+  5. `dotnet build -c Release -p:Version=$VERSION` — builds with version from tag
+  6. `npx playwright install --with-deps chromium` — installs Playwright browsers for test validation
+  7. `dotnet test -c Release` — full test validation before publish (no `--no-build` to ensure test projects rebuild with version)
+  8. `dotnet pack --no-build -c Release -p:Version=$VERSION -o ./artifacts` — packs NuGet package with versioned output
+  9. `dotnet nuget push ./artifacts/*.nupkg` — pushes to nuget.org using `NUGET_API_KEY` repository secret
+  10. `actions/github-script@v7` — creates GitHub Release with auto-generated release notes from commits between tags
+
+**Secrets**: Requires `NUGET_API_KEY` repository secret to be configured in GitHub Settings → Secrets
+
+### Step 30 — Dependabot config
+
+Created `.github/dependabot.yml`:
+
+- **NuGet packages**: weekly update schedule, up to 10 open PRs
+- **GitHub Actions**: weekly update schedule, up to 5 open PRs
+- Both scoped to the repository root directory
+
+### Commit
+
+`Phase 9: GitHub Actions CI (steps 28-30)` — pushed to `main`.
