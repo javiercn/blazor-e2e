@@ -18,5 +18,8 @@
     <Project Path="test/samples/ObservabilityApp/ObservabilityApp.csproj" />
     <Project Path="test/samples/ObservabilityApp.E2E.Tests/ObservabilityApp.E2E.Tests.csproj" />
   </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Blazor.E2E.Testing.Tests/Blazor.E2E.Testing.Tests.csproj" />
+  </Folder>
   <Folder Name="/docs/" />
 </Solution>
