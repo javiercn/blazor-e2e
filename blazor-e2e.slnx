@@ -11,6 +11,8 @@
     <Project Path="test/samples/RenderModesApp/RenderModesApp.csproj" />
     <Project Path="test/samples/RenderModesApp.Client/RenderModesApp.Client.csproj" />
     <Project Path="test/samples/RenderModesApp.E2E.Tests/RenderModesApp.E2E.Tests.csproj" />
+    <Project Path="test/samples/PublishedApp/PublishedApp.csproj" />
+    <Project Path="test/samples/PublishedApp.E2E.Tests/PublishedApp.E2E.Tests.csproj" />
   </Folder>
   <Folder Name="/docs/" />
 </Solution>
