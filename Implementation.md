@@ -262,3 +262,75 @@ Ported the `01-minimal` prototype from `tmp/blazor-e2e-testing/samples/01-minima
 ### Commit
 
 `Port sample 01-minimal integration test` — pushed to `main`.
+
+---
+
+## Phase 4: Playwright Extensions & Helpers (Steps 15–18)
+
+### Step 15 — Complete `PlaywrightExtensions`
+
+Updated `src/Blazor.E2E.Testing/Infrastructure/PlaywrightExtensions.cs` — expanded from the single `WithServerRouting` method to the full extension method surface:
+
+| Method | Description |
+|---|---|
+| `WithServerRouting(this BrowserNewContextOptions, ServerInstance)` | Sets `ExtraHTTPHeaders["X-Test-Backend"]` to the server's ID (already existed) |
+| `WithArtifacts(this BrowserNewContextOptions, string?)` | Sets `RecordVideoDir` when `PLAYWRIGHT_RECORD_VIDEO=1` env var is set |
+| `TraceAsync(this IBrowserContext, string)` | Starts tracing on existing context, returns `TracingSession` |
+| `NewTracedContextAsync(this BrowserTest, ServerInstance, BrowserNewContextOptions?)` | Creates context with routing + artifacts + tracing, returns `TracedContext` |
+| `SetTestSession(this IBrowserContext, ServerInstance, string)` | Adds `test-session-id` cookie for the proxy domain |
+| `WaitForBlazorAsync(this IPage)` | `WaitForFunctionAsync` checking `typeof Blazor !== 'undefined'` |
+| `WaitForInteractiveAsync(this IPage, string)` | `WaitForFunctionAsync` checking `_blazorEvents_` expando on element |
+| `WaitForEnhancedNavigationAsync(this IPage)` | Installs one-shot `enhancedload` listener via `EvaluateHandleAsync` |
+| `WaitForEnhancedNavigationAsync(this IPage, Func<Task>)` | Convenience overload: installs listener, executes nav action, waits |
+| `SanitizeFileName(string)` | Replaces invalid path chars with underscores |
+
+Added `s_recordVideo` static field gated on `PLAYWRIGHT_RECORD_VIDEO=1` env var.
+
+### Step 16 — `ResourceLock`
+
+Created `src/Blazor.E2E.Testing/Infrastructure/ResourceLock.cs`:
+
+- **Public** sealed class implementing `IAsyncDisposable`
+- `CreateAsync(IPage, Regex)` — sets up `page.RouteAsync()` to intercept and hold matching resource requests
+- `WaitForRequestAsync()` — TCS that completes when the intercepted request arrives
+- `ReleaseAsync()` — calls `route.ContinueAsync()` on the held request + `page.UnrouteAsync()`. Idempotent
+- `DisposeAsync()` — delegates to `ReleaseAsync()`
+- Enables prerendering verification: hold Blazor scripts to test SSR output before interactivity
+
+### Step 17 — `TestLockClient` and `AsyncLock`
+
+Created two files (one class per file):
+
+**`src/Blazor.E2E.Testing/Infrastructure/TestLockClient.cs`:**
+- **Public** class for deterministic async state control via `TestLockProvider`
+- `CreateAsync(ServerInstance, IBrowserContext)` — generates session ID, sets `test-session-id` cookie
+- `Lock(string name)` — returns `AsyncLock` with key `"{sessionId}:{name}"`
+
+**`src/Blazor.E2E.Testing/Infrastructure/AsyncLock.cs`:**
+- **Public** sealed class implementing `IAsyncDisposable`
+- `ReleaseAsync()` — POSTs to `{AppUrl}/_test/lock/release?key={key}` via direct `HttpClient` (not through the browser, since JS execution may be blocked during streaming)
+- `DisposeAsync()` — delegates to `ReleaseAsync()`
+
+### Step 18 — `TracedContext` and `TracingSession`
+
+Created two files (one class per file):
+
+**`src/Blazor.E2E.Testing/Infrastructure/TracedContext.cs`:**
+- **Public** sealed class implementing `IAsyncDisposable`
+- Wraps `IBrowserContext` + `TracingSession` into a single disposable unit
+- `Context` property for full API access, `NewPageAsync()` convenience method
+- `Deconstruct(out IBrowserContext)` for pattern matching support
+
+**`src/Blazor.E2E.Testing/Infrastructure/TracingSession.cs`:**
+- **Public** sealed class implementing `IAsyncDisposable`
+- `StartAsync(IBrowserContext, string, bool)` — starts tracing with screenshots, snapshots, and sources enabled
+- `DisposeAsync()` — conditional artifact retention based on `TestContext.Current.TestState`:
+  - `null` or `Failed` → saves `trace.zip`, prints artifact paths to console
+  - `Passed` / `Skipped` → discards trace, deletes video files, removes empty artifact dir
+  - Video recording gated behind `PLAYWRIGHT_RECORD_VIDEO=1` env var (requires `context.CloseAsync()` to flush)
+
+**All public types have full `///` XML documentation. All types are in the `Blazor.E2E.Testing.Infrastructure` namespace.**
+
+### Commit
+
+`Phase 4: Playwright extensions & helpers (steps 15-18)` — pushed to `main`.
