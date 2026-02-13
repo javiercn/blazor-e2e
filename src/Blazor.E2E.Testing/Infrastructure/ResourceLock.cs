@@ -52,7 +52,7 @@ public sealed class ResourceLock : IAsyncDisposable
         {
             resourceLock._heldRoute = route;
             resourceLock._requestedTcs.TrySetResult();
-        });
+        }).ConfigureAwait(false);
         return resourceLock;
     }
 
@@ -72,11 +72,11 @@ public sealed class ResourceLock : IAsyncDisposable
         _released = true;
         if (_heldRoute is not null)
         {
-            await _heldRoute.ContinueAsync();
+            await _heldRoute.ContinueAsync().ConfigureAwait(false);
         }
-        await _page.UnrouteAsync(_urlPattern);
+        await _page.UnrouteAsync(_urlPattern).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync() => await ReleaseAsync();
+    public async ValueTask DisposeAsync() => await ReleaseAsync().ConfigureAwait(false);
 }

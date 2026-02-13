@@ -6,6 +6,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- This is a build-time tool, not shipped to users. Suppress NuGet vulnerability warnings for build tooling packages. -->
+    <NoWarn>$(NoWarn);NU1903;NU1902;NU1901</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -40,7 +40,7 @@ internal class ReadinessNotificationService : IHostedService
         try
         {
             using var client = new HttpClient();
-            await client.PostAsync(url, content: null);
+            await client.PostAsync(url, content: null).ConfigureAwait(false);
         }
         catch
         {

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -130,8 +131,8 @@ public class ServiceOverrideAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("E2E003", diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Contains("FakeWeather", diagnostic.GetMessage());
-        Assert.Contains("must be static", diagnostic.GetMessage());
+        Assert.Contains("FakeWeather", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("must be static", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -190,8 +191,8 @@ public class ServiceOverrideAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("E2E001", diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        Assert.Contains("FakeWeather", diagnostic.GetMessage());
-        Assert.Contains("TestApp.TestOverrides", diagnostic.GetMessage());
+        Assert.Contains("FakeWeather", diagnostic.GetMessage(CultureInfo.InvariantCulture));
+        Assert.Contains("TestApp.TestOverrides", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -251,7 +252,7 @@ public class ServiceOverrideAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("E2E002", diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
-        Assert.Contains("compile-time constant", diagnostic.GetMessage());
+        Assert.Contains("compile-time constant", diagnostic.GetMessage(CultureInfo.InvariantCulture));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -100,7 +101,7 @@ public class ServerInstance : IAsyncDisposable
         startInfo.Environment["ASPNETCORE_URLS"] = AppUrl;
         startInfo.Environment["ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"] = testAssemblyName;
         startInfo.Environment["DOTNET_STARTUP_HOOKS"] = testAssemblyLocation;
-        startInfo.Environment["TEST_PARENT_PID"] = Environment.ProcessId.ToString();
+        startInfo.Environment["TEST_PARENT_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
 
         // Readiness callback: the app POSTs to this URL when ApplicationStarted fires
@@ -135,12 +136,12 @@ public class ServerInstance : IAsyncDisposable
         // Also monitor for early process exit to fail fast with diagnostics.
         var timeoutTask = Task.Delay(options.ReadinessTimeoutMs);
         var processExitTask = _process.WaitForExitAsync();
-        var completed = await Task.WhenAny(readySignal, timeoutTask, processExitTask);
+        var completed = await Task.WhenAny(readySignal, timeoutTask, processExitTask).ConfigureAwait(false);
 
         if (completed == processExitTask)
         {
             // Give drain tasks a moment to capture remaining output
-            await Task.Delay(100);
+            await Task.Delay(100).ConfigureAwait(false);
             var output = GetCapturedOutput();
             throw new InvalidOperationException(
                 $"App '{AppName}' process exited with code {_process.ExitCode} before signaling readiness. " +
@@ -167,7 +168,7 @@ public class ServerInstance : IAsyncDisposable
         if (_process is { HasExited: false })
         {
             _process.Kill(entireProcessTree: true);
-            await _process.WaitForExitAsync();
+            await _process.WaitForExitAsync().ConfigureAwait(false);
         }
 
         _process?.Dispose();
@@ -224,7 +225,7 @@ public class ServerInstance : IAsyncDisposable
     {
         try
         {
-            while (await reader.ReadLineAsync() is { } line)
+            while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
                 lock (buffer)
                 {

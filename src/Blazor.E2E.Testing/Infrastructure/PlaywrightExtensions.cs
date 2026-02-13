@@ -63,7 +63,7 @@ public static class PlaywrightExtensions
     public static async Task<TracingSession> TraceAsync(
         this IBrowserContext context, string artifactDir)
     {
-        return await TracingSession.StartAsync(context, artifactDir, s_recordVideo);
+        return await TracingSession.StartAsync(context, artifactDir, s_recordVideo).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -93,8 +93,8 @@ public static class PlaywrightExtensions
             .WithServerRouting(server)
             .WithArtifacts(artifactDir);
 
-        var context = await test.NewContext(options);
-        var session = await TracingSession.StartAsync(context, artifactDir, s_recordVideo);
+        var context = await test.NewContext(options).ConfigureAwait(false);
+        var session = await TracingSession.StartAsync(context, artifactDir, s_recordVideo).ConfigureAwait(false);
         return new TracedContext(context, session);
     }
 
@@ -117,7 +117,7 @@ public static class PlaywrightExtensions
                 Value = sessionId,
                 Url = server.TestUrl
             }
-        ]);
+        ]).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -166,8 +166,8 @@ public static class PlaywrightExtensions
     public static async Task WaitForEnhancedNavigationAsync(this IPage page, Func<Task> navigationAction)
     {
         var navTask = page.WaitForEnhancedNavigationAsync();
-        await navigationAction();
-        await navTask;
+        await navigationAction().ConfigureAwait(false);
+        await navTask.ConfigureAwait(false);
     }
 
     // Cross-platform invalid file name characters. Path.GetInvalidFileNameChars()
