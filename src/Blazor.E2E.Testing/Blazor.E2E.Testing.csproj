@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- NU5100: Tasks DLL is intentionally in tasks/ folder, not lib/ -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
     <PackageId>Blazor.E2E.Testing</PackageId>
     <Authors>Javier Calvarro Nelson</Authors>
     <Description>Cross-render-mode E2E testing library for Blazor using Playwright, xUnit V3, and YARP.</Description>
