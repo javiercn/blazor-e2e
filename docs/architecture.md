@@ -38,36 +38,29 @@ This library's approach is:
 ## High-Level Overview
 
 ```mermaid
-graph LR
+graph TD
     subgraph test["Test Process"]
-        XT["xUnit V3"]
-        PW["Playwright"]
+        XT["xUnit V3"] --> PW["Playwright"]
+        PW --> YARP["YARP Proxy"]
         SF["ServerFixture"]
-        YARP["YARP Proxy"]
     end
+
+    YARP -->|"X-Test-Backend: id1"| K1
+    YARP -->|"X-Test-Backend: id2"| K2
+    SF -->|"launch + env vars"| app1
+    SF -->|"launch + env vars"| app2
 
     subgraph app1["App Process (default)"]
         K1["Kestrel"]
         INJ1["Injected Infrastructure"]
+        INJ1 -->|"POST /_ready"| SF
     end
 
     subgraph app2["App Process (overrides)"]
         K2["Kestrel"]
         INJ2["Injected Infrastructure"]
+        INJ2 -->|"POST /_ready"| SF
     end
-
-    XT --> PW
-    PW -->|"X-Test-Backend: id1"| YARP
-    YARP -->|"route by header"| K1
-    YARP -->|"route by header"| K2
-    SF -->|"launch + env vars"| app1
-    SF -->|"launch + env vars"| app2
-    INJ1 -->|"POST /_ready"| SF
-    INJ2 -->|"POST /_ready"| SF
-
-    style test fill:#1a1a2e,stroke:#4a90d9,color:#e0e0e0
-    style app1 fill:#1a2e1a,stroke:#5cb85c,color:#e0e0e0
-    style app2 fill:#1a2e1a,stroke:#5cb85c,color:#e0e0e0
 ```
 
 The test process owns the browser and a YARP reverse proxy. App processes are launched as child processes with environment variables that inject test infrastructure — no source changes required. Each app process calls back when ready, and the proxy routes browser traffic by header.
@@ -106,19 +99,13 @@ sequenceDiagram
 | **`DOTNET_STARTUP_HOOKS`** | Before `Main()` | Runtime loads test assembly and calls `StartupHook.Initialize()`, registering an `AssemblyLoadContext.Default.Resolving` handler that makes library types loadable inside the app |
 | **`ASPNETCORE_HOSTINGSTARTUPASSEMBLIES`** | During host build | ASP.NET Core discovers the generated `[HostingStartup]` attribute and calls `TestReadinessHostingStartup`, which registers readiness, process watching, locks, and override infrastructure |
 
-### Why not the alternatives?
-
-- **`DOTNET_ADDITIONAL_DEPS` + `DOTNET_SHARED_STORE`** — Ignored for self-contained deployments. Only works for framework-dependent apps.
-- **Custom `AssemblyLoadContext`** — Types loaded in separate ALCs aren't assignable to each other, breaking DI registration (`IServiceCollection.AddSingleton<T>` fails across ALC boundaries).
-- **Startup hooks** — Work universally (framework-dependent and self-contained), use the same pattern as ASP.NET Core's own E2E infrastructure.
-
 ---
 
 ## Routing: YARP Reverse Proxy
 
-**Problem**: Tests need to run multiple app configurations simultaneously — default services, mocked services, different environments — but Playwright can only target one base URL.
+**Problem**: Tests need to run multiple app configurations simultaneously — default services, mocked services, different environments — through a single port. Each configuration launches a separate app process, but all tests use the same base URL.
 
-**Solution**: A YARP reverse proxy inside the test process routes requests by a custom header.
+**Solution**: A YARP reverse proxy inside the test process multiplexes all app instances behind one port, routing each request to the correct backend by a custom HTTP header.
 
 ```mermaid
 flowchart TD
@@ -130,6 +117,9 @@ flowchart TD
         YARP{"YARP Proxy<br/>localhost:dynamic-port"}
     end
 
+    YARP -->|"header = abc123<br/>→ cluster abc123"| K1
+    YARP -->|"header = def456<br/>→ cluster def456"| K2
+
     subgraph app1["App (default)"]
         K1["localhost:port-1"]
     end
@@ -137,13 +127,6 @@ flowchart TD
     subgraph app2["App (FakeWeather)"]
         K2["localhost:port-2"]
     end
-
-    YARP -->|"header = abc123<br/>→ cluster abc123"| K1
-    YARP -->|"header = def456<br/>→ cluster def456"| K2
-
-    style test fill:#1a1a2e,stroke:#4a90d9,color:#e0e0e0
-    style app1 fill:#1a2e1a,stroke:#5cb85c,color:#e0e0e0
-    style app2 fill:#1a2e1a,stroke:#5cb85c,color:#e0e0e0
 ```
 
 Each `ServerInstance` gets a unique ID. When creating a browser context, `WithServerRouting(server)` sets `ExtraHTTPHeaders["X-Test-Backend"]` to that ID. YARP matches the header and routes to the correct backend cluster.
@@ -203,7 +186,7 @@ sequenceDiagram
     Test->>SI: ConfigureServices<TestOverrides>("FakeWeather")
     SI->>App: Launch with E2E_TEST_SERVICES_TYPE<br/>+ E2E_TEST_SERVICES_METHOD
 
-    Note over App: TestReadinessHostingStartup resolves<br/>type + method via reflection
+    Note over App: TestReadinessHostingStartup resolves override<br/>via source-generated resolver (reflection fallback)
 
     App->>DL: TestServiceOverrideObserver subscribes
     DL->>HB: "HostBuilding" event fires
@@ -216,9 +199,9 @@ sequenceDiagram
 
 `WebApplication.CreateBuilder()` emits `"HostBuilding"` and `"HostBuilt"` diagnostic events during host construction. This is the **official extensibility point** for modifying host configuration from outside the app — it's what `WebApplicationFactory` hooks into. The library uses the same mechanism, just from a different process.
 
-### Why reflection?
+### How are overrides resolved?
 
-The test assembly lives in a different process. Environment variables carry the assembly-qualified type name and method name. The startup hook's assembly resolver ensures `Type.GetType()` can find test types. The resolved method receives `IServiceCollection` — standard DI, applied after the app's own registrations.
+Environment variables carry the assembly-qualified type name and method name across the process boundary. Inside the app, `TestReadinessHostingStartup` first tries a **source-generated resolver** — `ServiceOverrideResolver`, emitted by the Roslyn generator into the test assembly — which maps type+method pairs to direct delegate calls without reflection. If the generated resolver doesn't cover the requested override (e.g., the generator wasn't present or the method wasn't discovered at compile time), it falls back to **reflection**: `Type.GetType()` resolves the type (succeeds because the startup hook's assembly resolver makes test types loadable), then `GetMethod` finds the static method.
 
 ---
 
@@ -284,8 +267,7 @@ flowchart TD
     Check -->|"Failed or null"| Save["Save trace.zip + video<br/>Print artifact paths"]
     Check -->|"Passed / Skipped"| Discard["Discard trace<br/>Delete video<br/>Remove empty dir"]
 
-    style Save fill:#8b0000,stroke:#ff4444,color:#ffffff
-    style Discard fill:#006400,stroke:#44ff44,color:#ffffff
+
 ```
 
 Tracing is always-on with minimal overhead (~60-90KB per trace). Artifacts are retained only on failure and discarded on success.
