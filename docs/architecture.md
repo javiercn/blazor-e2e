@@ -1,41 +1,23 @@
 # Architecture
 
-`Blazor.E2E.Testing` runs your Blazor app as a real process — the same process, with the same host, middleware pipeline, and static assets you ship to production — and tests it through a real browser. No in-memory server. No synthetic host. No shortcuts that let bugs slip past.
-
-This document explains **how** and, more importantly, **why**.
+This document describes the internal architecture of `Blazor.E2E.Testing` — how the library injects test infrastructure into app processes, routes browser traffic, detects readiness, enables service overrides, controls async state, and captures test artifacts.
 
 ## Table of Contents
 
-- [Philosophy](#philosophy)
-- [High-Level Overview](#high-level-overview)
-- [Injection: Zero App Changes](#injection-zero-app-changes)
-- [Routing: YARP Reverse Proxy](#routing-yarp-reverse-proxy)
-- [Readiness: Push, Don't Poll](#readiness-push-dont-poll)
-- [Service Overrides: Cross-Process DI](#service-overrides-cross-process-di)
-- [Async State Control: Deterministic Timing](#async-state-control-deterministic-timing)
-- [Observability: Fail-Only Artifacts](#observability-fail-only-artifacts)
-- [Resource Lock: Prerendering Verification](#resource-lock-prerendering-verification)
+- [Overview](#overview)
+- [Injection](#injection)
+- [Routing](#routing)
+- [Readiness](#readiness)
+- [Service Overrides](#service-overrides)
+- [Async State Control](#async-state-control)
+- [Observability](#observability)
+- [Resource Lock](#resource-lock)
 
 ---
 
-## Philosophy
+## Overview
 
-Every design decision follows from one conviction: **E2E tests must exercise the same code path your users hit**.
-
-In-memory test servers (`WebApplicationFactory`, `TestServer`) are invaluable for integration testing, but they bypass process startup, static asset serving, environment variable resolution, hosting startup assemblies, and the published output layout. Bugs that live in those gaps — the Kestrel configuration that only breaks under real binding, the startup hook that fails in a self-contained deployment, the static asset fingerprinting that 404s after publish — survive integration tests and surface in production.
-
-This library's approach is:
-
-1. **Real process** — `dotnet run` or published executable, same as production
-2. **Real browser** — Playwright drives Chromium, Firefox, or WebKit
-3. **Zero app changes** — No test-specific code in the application project
-4. **Deterministic** — Push-based readiness, explicit async gates, no polling or sleep
-5. **Isolated** — YARP header routing lets multiple server configurations share one proxy
-6. **Observable** — Always-on tracing, fail-only artifact retention
-
----
-
-## High-Level Overview
+The library launches Blazor apps as real child processes — using `dotnet run` or a published executable — and drives them through a real browser via Playwright. A YARP reverse proxy inside the test process multiplexes all app instances behind a single port, routing requests by header. Test infrastructure is injected into app processes through startup hooks and hosting startup assemblies, requiring no changes to the application's source code.
 
 ```mermaid
 graph TD
@@ -60,15 +42,11 @@ graph TD
     end
 ```
 
-The test process owns the browser and a YARP reverse proxy managed by `ServerFixture`. App processes are launched as child processes with environment variables that inject test infrastructure — no source changes required. Each app process calls back when ready, and the proxy routes browser traffic to the correct backend by the `X-Test-Backend` header.
-
 ---
 
-## Injection: Zero App Changes
+## Injection
 
-**Problem**: How do you register test services (readiness notifications, parent process monitoring, async locks) into an app process you don't control?
-
-**Solution**: Three mechanisms, layered at compile-time and runtime, that together achieve zero-touch injection.
+The library registers test services — readiness notifications, parent process monitoring, async locks, and service override observers — into the app process without modifying the application's source code or project file. Three mechanisms work together at compile-time and runtime.
 
 ```mermaid
 sequenceDiagram
@@ -92,17 +70,15 @@ sequenceDiagram
 
 | Layer | When | What |
 |---|---|---|
-| **Source Generator** | Compile-time | Emits `StartupHook` class (assembly resolver) and `[HostingStartup]` attribute into the test project |
-| **`DOTNET_STARTUP_HOOKS`** | Before `Main()` | Runtime loads test assembly and calls `StartupHook.Initialize()`, registering an `AssemblyLoadContext.Default.Resolving` handler that makes library types loadable inside the app |
+| **Source Generator** | Compile-time | Emits a `StartupHook` class (assembly resolver) and a `[HostingStartup]` attribute into the test project |
+| **`DOTNET_STARTUP_HOOKS`** | Before `Main()` | The runtime loads the test assembly and calls `StartupHook.Initialize()`, registering an `AssemblyLoadContext.Default.Resolving` handler that makes library types loadable inside the app |
 | **`ASPNETCORE_HOSTINGSTARTUPASSEMBLIES`** | During host build | ASP.NET Core discovers the generated `[HostingStartup]` attribute and calls `TestReadinessHostingStartup`, which registers readiness, process watching, locks, and override infrastructure |
 
 ---
 
-## Routing: YARP Reverse Proxy
+## Routing
 
-**Problem**: Tests need to run multiple app configurations simultaneously — default services, mocked services, different environments — through a single port. Each configuration launches a separate app process, but all tests use the same base URL.
-
-**Solution**: A YARP reverse proxy inside the test process multiplexes all app instances behind one port, routing each request to the correct backend by a custom HTTP header.
+All browser traffic flows through a YARP reverse proxy running inside the test process. Each `ServerInstance` gets a unique ID, and when creating a browser context, `WithServerRouting(server)` sets `ExtraHTTPHeaders["X-Test-Backend"]` to that ID. YARP matches the header value to a cluster and routes the request to the correct backend. This allows multiple app configurations — default services, mocked services, different environments — to run simultaneously behind a single port.
 
 ```mermaid
 flowchart TD
@@ -126,21 +102,15 @@ flowchart TD
     end
 ```
 
-Each `ServerInstance` gets a unique ID. When creating a browser context, `WithServerRouting(server)` sets `ExtraHTTPHeaders["X-Test-Backend"]` to that ID. YARP matches the header and routes to the correct backend cluster.
+Headers are used instead of path prefixes because Playwright injects `ExtraHTTPHeaders` at the CDP level, which means they propagate to navigations, XHR, fetch, and WebSocket upgrade requests. This is important for Blazor Server, where SignalR establishes a WebSocket connection that must also reach the correct backend.
 
-**Why headers instead of path prefixes?** Playwright injects `ExtraHTTPHeaders` at the CDP level — they propagate to navigations, XHR, fetch, **and WebSocket upgrade requests**. This is critical for Blazor Server, where SignalR establishes a WebSocket connection that must also route to the correct backend.
-
-**Deduplication**: `ServerFixture` computes a key from the app name, override configuration, and environment variables. Identical configurations reuse a running process rather than launching duplicates.
+`ServerFixture` deduplicates app instances by computing a key from the app name, override configuration, and environment variables. Identical configurations reuse a running process rather than launching duplicates.
 
 ---
 
-## Readiness: Push, Don't Poll
+## Readiness
 
-**Problem**: How does the test process know when an app process is ready to accept requests?
-
-Most E2E frameworks poll — TCP probes, health-check loops, or `Thread.Sleep`. Polling is inherently racy: too short and you waste CPU; too long and your tests are slow; either way, you're guessing.
-
-**Solution**: The app process tells you when it's ready.
+The library uses a push-based callback for readiness detection. When `ServerFixture` launches an app, it creates a `TaskCompletionSource`, registers a `/_ready/{token}` endpoint on the proxy, and passes the callback URL to the app via the `E2E_READY_URL` environment variable. Inside the app, `ReadinessNotificationService` hooks `IHostApplicationLifetime.ApplicationStarted` and POSTs to that URL when the host is ready. The `TaskCompletionSource` completes and `LaunchAsync` returns.
 
 ```mermaid
 sequenceDiagram
@@ -160,17 +130,19 @@ sequenceDiagram
     SI-->>SF: LaunchAsync returns
 ```
 
-The readiness callback typically fires within 1-3 seconds. A configurable timeout (default: 60s) acts as a safety net, not the primary mechanism.
+The callback typically fires within 1–3 seconds. A configurable timeout (default: 60s) acts as a safety net.
 
-**Parent process monitoring**: `ParentProcessWatcher` runs as a `BackgroundService` inside the app, polling `Process.HasExited` on the test process PID. If the test process crashes or is killed, the app self-terminates — no orphaned processes.
+`ParentProcessWatcher` runs as a `BackgroundService` inside the app and monitors the test process PID via `Process.HasExited`. If the test process crashes or is killed, the app self-terminates to prevent orphaned processes.
 
 ---
 
-## Service Overrides: Cross-Process DI
+## Service Overrides
 
-**Problem**: `WebApplicationFactory.ConfigureTestServices` lets you swap DI registrations for testing. How do you achieve the same thing across a process boundary?
+Service overrides allow tests to replace DI registrations in the app process. When a test calls `ConfigureServices<T>(methodName)`, the library captures the assembly-qualified type name and method name, then passes them to the app process as environment variables (`E2E_TEST_SERVICES_TYPE` and `E2E_TEST_SERVICES_METHOD`).
 
-**Solution**: Environment variables carry the override type and method name. Inside the app, a `DiagnosticListener` observer intercepts host construction — the same mechanism `WebApplicationFactory` uses internally.
+Inside the app, `TestReadinessHostingStartup` resolves the override. It first queries a source-generated `ServiceOverrideResolver` — emitted by the Roslyn generator into the test assembly — which maps type+method pairs to direct delegate calls without reflection. If the generated resolver does not cover the requested override, it falls back to resolving the type via `Type.GetType()` and finding the method via reflection.
+
+A `TestServiceOverrideObserver` subscribes to `DiagnosticListener.AllListeners` and intercepts the `"HostBuilding"` diagnostic event emitted by `WebApplication.CreateBuilder()`. When the event fires, the observer calls `hostBuilder.ConfigureServices()` with the resolved method. Because this runs after the app's own registrations, test registrations win via last-registration-wins DI semantics.
 
 ```mermaid
 sequenceDiagram
@@ -192,21 +164,13 @@ sequenceDiagram
     Note over HB: Last-registration-wins:<br/>test registrations override app defaults
 ```
 
-### Why `DiagnosticListener`?
-
-`WebApplication.CreateBuilder()` emits `"HostBuilding"` and `"HostBuilt"` diagnostic events during host construction. This is the **official extensibility point** for modifying host configuration from outside the app — it's what `WebApplicationFactory` hooks into. The library uses the same mechanism, just from a different process.
-
-### How are overrides resolved?
-
-Environment variables carry the assembly-qualified type name and method name across the process boundary. Inside the app, `TestReadinessHostingStartup` first tries a **source-generated resolver** — `ServiceOverrideResolver`, emitted by the Roslyn generator into the test assembly — which maps type+method pairs to direct delegate calls without reflection. If the generated resolver doesn't cover the requested override (e.g., the generator wasn't present or the method wasn't discovered at compile time), it falls back to **reflection**: `Type.GetType()` resolves the type (succeeds because the startup hook's assembly resolver makes test types loadable), then `GetMethod` finds the static method.
-
 ---
 
-## Async State Control: Deterministic Timing
+## Async State Control
 
-**Problem**: Blazor streaming rendering (`[StreamRendering]`) sends initial HTML immediately, then patches the DOM when async data arrives. How do you test the loading state **and** the loaded state without race conditions?
+Blazor streaming rendering (`[StreamRendering]`) sends initial HTML immediately, then patches the DOM when async data arrives. The library provides named async gates via `TestLockProvider` — a `ConcurrentDictionary<string, TaskCompletionSource>` — that let the test control exactly when data becomes available.
 
-**Solution**: Named async gates (`TestLockProvider`) that the test controls explicitly. Data doesn't flow until the test says so.
+`TestLockClient` creates a lock with a key derived from the session ID and a name (e.g., `{sessionId}:weather-data`). When the app-side service override calls `TestLockProvider.WaitOn(key)`, it blocks on the `TaskCompletionSource`. The test can assert the loading state, then dispose the `AsyncLock`, which sends a direct `HttpClient` POST to `/_test/lock/release?key=...` on the app. The middleware calls `TestLockProvider.Release(key)`, completing the TCS and allowing data to flow.
 
 ```mermaid
 sequenceDiagram
@@ -234,25 +198,15 @@ sequenceDiagram
     Test->>Test: Assert loaded state ✓
 ```
 
-### Why HTTP POST instead of Playwright JavaScript?
+The lock release uses an HTTP POST rather than Playwright JavaScript because during Blazor streaming navigation, the browser is receiving chunked HTML and JavaScript execution via `page.EvaluateAsync()` is blocked. The HTTP POST bypasses the browser and completes the `TaskCompletionSource` server-side.
 
-During Blazor streaming navigation, the browser is receiving chunked HTML. JavaScript execution via `page.EvaluateAsync()` is blocked. The lock release bypasses the browser entirely — a direct `HttpClient` POST to the app's endpoint completes the `TaskCompletionSource` server-side.
-
-### Race safety
-
-`TestLockProvider.Release(key)` is idempotent: if called before `WaitOn`, it pre-creates a completed TCS. The subsequent `WaitOn` returns immediately. This handles races where the HTTP POST arrives before the service calls `WaitOn`.
-
-### Session isolation
-
-Lock keys use `{sessionId}:{lockName}` format. Each test gets a unique session, so concurrent tests never interfere with each other's locks.
+`TestLockProvider.Release(key)` is idempotent: if called before `WaitOn`, it pre-creates a completed TCS, so the subsequent `WaitOn` returns immediately. Lock keys use `{sessionId}:{lockName}` format, ensuring concurrent tests do not interfere with each other.
 
 ---
 
-## Observability: Fail-Only Artifacts
+## Observability
 
-**Problem**: Tracing and video recording are essential for debugging failures but generate noise on success. Enabling them "only when it fails" requires knowing the outcome before the test ends.
-
-**Solution**: Always trace, conditionally retain. xUnit V3's `TestContext.Current.TestState` tells you the outcome during cleanup.
+The library provides always-on Playwright tracing with conditional artifact retention. `TracingSession` starts a trace (capturing screenshots, snapshots, and sources) at the beginning of each test and checks `TestContext.Current.TestState` during cleanup. On failure (or when `TestState` is null), the trace and any video recordings are saved; on pass, they are discarded.
 
 ```mermaid
 flowchart TD
@@ -263,15 +217,11 @@ flowchart TD
 
     Check -->|"Failed or null"| Save["Save trace.zip + video<br/>Print artifact paths"]
     Check -->|"Passed / Skipped"| Discard["Discard trace<br/>Delete video<br/>Remove empty dir"]
-
-
 ```
 
-Tracing is always-on with minimal overhead (~60-90KB per trace). Artifacts are retained only on failure and discarded on success.
+xUnit V3 populates `TestContext.Current.TestState` during the `CleaningUp` lifecycle phase (`IAsyncLifetime.DisposeAsync`). If the tracing session is disposed inside the test method body, `TestState` is null and the session conservatively saves. `NewTracedContextAsync` manages the lifecycle automatically for optimal discard-on-pass behavior.
 
-**`TestState` timing**: xUnit V3 populates `TestContext.Current.TestState` during the `CleaningUp` lifecycle phase (`IAsyncLifetime.DisposeAsync`). If the tracing session is disposed inside the test method body, `TestState` is `null` — the session conservatively saves. For optimal discard-on-pass behavior, use `NewTracedContextAsync` which manages the lifecycle automatically.
-
-**Video recording** is opt-in via `PLAYWRIGHT_RECORD_VIDEO=1`. When enabled, videos are flushed on context close and subject to the same retain/discard logic.
+Video recording is opt-in via the `PLAYWRIGHT_RECORD_VIDEO=1` environment variable. When enabled, videos are flushed on context close and subject to the same retain/discard logic.
 
 ```
 test-artifacts/
@@ -282,11 +232,11 @@ test-artifacts/
 
 ---
 
-## Resource Lock: Prerendering Verification
+## Resource Lock
 
-**Problem**: How do you verify that SSR content rendered correctly *before* Blazor boots and replaces it with interactive components?
+`ResourceLock` enables prerendering verification by intercepting browser resource requests via Playwright's route interception API. It registers a route handler that matches a URL pattern (e.g., `blazor\.web.*\.js`) and holds the matched request.
 
-**Solution**: Intercept the Blazor framework script in the browser, freezing the page in its prerendered state.
+The test navigates to a page with `WaitUntil.Commit`, which delivers the SSR HTML but triggers a request for the Blazor framework script. The route handler intercepts and holds that request, freezing the page in its prerendered state. The test can assert SSR content, then call `ReleaseAsync()` to continue the request, allowing the script to load and Blazor to boot.
 
 ```mermaid
 sequenceDiagram
@@ -311,4 +261,4 @@ sequenceDiagram
     Test->>Test: Assert interactive state ✓
 ```
 
-The regex pattern `blazor\.web.*\.js` is necessary because .NET 10 fingerprints static assets — `blazor.web.js` becomes `blazor.web.<hash>.js` in published output.
+The regex pattern `blazor\.web.*\.js` accounts for .NET 10's static asset fingerprinting, where `blazor.web.js` becomes `blazor.web.<hash>.js` in published output.
