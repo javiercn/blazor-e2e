@@ -284,26 +284,34 @@ Each browser runs in a separate job with per-browser caching and artifact upload
 
 ## Architecture
 
-```
-  Test Process (xUnit V3 + Playwright)
-  ┌───────────────────────────────────────────────────────────────────┐
-  │ ServerFixture<TTestAssembly>                                      │
-  │                                                                   │
-  │  YARP Reverse Proxy  ──▶  ServerInstance(s)                       │
-  │  Routes by                 Launch via dotnet run / published exe   │
-  │  X-Test-Backend header     Push-based readiness (POST callback)   │
-  │                            Auto-terminate on test crash            │
-  │                                                                   │
-  │ BrowserTest                                                       │
-  │  Routing headers, tracing, video, artifact retention              │
-  └───────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TD
+    subgraph test["Test Process — xUnit V3 + Playwright"]
+        BT["BrowserTest<br/><i>routing headers · tracing · video · artifact retention</i>"]
+        SF["ServerFixture&lt;TTestAssembly&gt;"]
+        YARP["YARP Reverse Proxy<br/><i>routes by X-Test-Backend header</i>"]
+        SI["ServerInstance(s)<br/><i>dotnet run / published exe</i>"]
 
-  App Process (Blazor) — injected via startup hooks, zero app changes
-  ┌───────────────────────────────────────────────────────────────────┐
-  │ ReadinessNotificationService   ParentProcessWatcher               │
-  │ TestSessionContext             TestLockProvider                    │
-  │ TestServiceOverrideObserver    TestInfrastructureStartupFilter     │
-  └───────────────────────────────────────────────────────────────────┘
+        BT --> SF
+        SF --> YARP
+        YARP -->|"HTTP"| SI
+    end
+
+    subgraph app["App Process — Blazor · injected via startup hooks · zero app changes"]
+        RNS["ReadinessNotificationService"]
+        PPW["ParentProcessWatcher"]
+        TSC["TestSessionContext"]
+        TLP["TestLockProvider"]
+        TSO["TestServiceOverrideObserver"]
+        TISF["TestInfrastructureStartupFilter"]
+    end
+
+    SI -->|"push-based readiness<br/>(POST callback)"| SF
+    SI -->|"auto-terminate<br/>on test crash"| PPW
+    SI -.->|"launches"| app
+
+    style test fill:#1a1a2e,stroke:#4a90d9,color:#e0e0e0
+    style app fill:#1a2e1a,stroke:#5cb85c,color:#e0e0e0
 ```
 
 For details, see [docs/architecture.md](docs/architecture.md).
