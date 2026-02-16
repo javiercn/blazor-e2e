@@ -78,7 +78,7 @@ sequenceDiagram
 
 ## Routing
 
-All browser traffic flows through a YARP reverse proxy running inside the test process. Each `ServerInstance` gets a unique ID, and when creating a browser context, `WithServerRouting(server)` sets `ExtraHTTPHeaders["X-Test-Backend"]` to that ID. YARP matches the header value to a cluster and routes the request to the correct backend. This allows multiple app configurations — default services, mocked services, different environments — to run simultaneously behind a single port.
+All browser traffic flows through a YARP reverse proxy running inside the test process. Each `ServerInstance` gets a unique ID, and when creating a browser context, `WithServerRouting(server)` sets `ExtraHTTPHeaders["X-Test-Backend"]` to that ID. YARP matches the header value to a cluster and routes the request to the correct backend. This allows multiple app configurations — default services, mocked services, different environments — to run simultaneously behind a single port. This is important because the app might require specific ports when interacting with external systems (like OAuth callbacks).
 
 ```mermaid
 flowchart TD
@@ -102,7 +102,7 @@ flowchart TD
     end
 ```
 
-Headers are used instead of path prefixes because Playwright injects `ExtraHTTPHeaders` at the CDP level, which means they propagate to navigations, XHR, fetch, and WebSocket upgrade requests. This is important for Blazor Server, where SignalR establishes a WebSocket connection that must also reach the correct backend.
+Headers are used to make sure that the URL doesn't change. Playwright injects `ExtraHTTPHeaders` at the CDP level, which means they propagate to navigations, XHR, fetch, and WebSocket upgrade requests. This is important to keep the test setup as close to the running application as possible.
 
 `ServerFixture` deduplicates app instances by computing a key from the app name, override configuration, and environment variables. Identical configurations reuse a running process rather than launching duplicates.
 
