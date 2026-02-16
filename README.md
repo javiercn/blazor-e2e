@@ -284,26 +284,27 @@ Each browser runs in a separate job with per-browser caching and artifact upload
 
 ## Architecture
 
-```
-  Test Process (xUnit V3 + Playwright)
-  ┌───────────────────────────────────────────────────────────────────┐
-  │ ServerFixture<TTestAssembly>                                      │
-  │                                                                   │
-  │  YARP Reverse Proxy  ──▶  ServerInstance(s)                       │
-  │  Routes by                 Launch via dotnet run / published exe   │
-  │  X-Test-Backend header     Push-based readiness (POST callback)   │
-  │                            Auto-terminate on test crash            │
-  │                                                                   │
-  │ BrowserTest                                                       │
-  │  Routing headers, tracing, video, artifact retention              │
-  └───────────────────────────────────────────────────────────────────┘
+```mermaid
+graph TD
+    subgraph test["Test Process"]
+        XT["xUnit V3"] --> PW["Playwright"]
+        PW --> SF["ServerFixture<br/>(YARP Proxy)"]
+    end
 
-  App Process (Blazor) — injected via startup hooks, zero app changes
-  ┌───────────────────────────────────────────────────────────────────┐
-  │ ReadinessNotificationService   ParentProcessWatcher               │
-  │ TestSessionContext             TestLockProvider                    │
-  │ TestServiceOverrideObserver    TestInfrastructureStartupFilter     │
-  └───────────────────────────────────────────────────────────────────┘
+    SF -->|"launch + route by<br/>X-Test-Backend header"| app1
+    SF -->|"launch + route by<br/>X-Test-Backend header"| app2
+    app1 -.->|"POST /_ready"| SF
+    app2 -.->|"POST /_ready"| SF
+
+    subgraph app1["App Process (default)"]
+        K1["Kestrel"]
+        INJ1["Injected Infrastructure"]
+    end
+
+    subgraph app2["App Process (overrides)"]
+        K2["Kestrel"]
+        INJ2["Injected Infrastructure"]
+    end
 ```
 
 For details, see [docs/architecture.md](docs/architecture.md).
