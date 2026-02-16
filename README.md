@@ -309,9 +309,6 @@ graph TD
     SI -->|"push-based readiness<br/>(POST callback)"| SF
     SI -->|"auto-terminate<br/>on test crash"| PPW
     SI -.->|"launches"| app
-
-    style test fill:#1a1a2e,stroke:#4a90d9,color:#e0e0e0
-    style app fill:#1a2e1a,stroke:#5cb85c,color:#e0e0e0
 ```
 
 For details, see [docs/architecture.md](docs/architecture.md).
