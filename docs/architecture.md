@@ -41,29 +41,26 @@ This library's approach is:
 graph TD
     subgraph test["Test Process"]
         XT["xUnit V3"] --> PW["Playwright"]
-        PW --> YARP["YARP Proxy"]
-        SF["ServerFixture"]
+        PW --> SF["ServerFixture<br/>(YARP Proxy)"]
     end
 
-    YARP -->|"X-Test-Backend: id1"| K1
-    YARP -->|"X-Test-Backend: id2"| K2
-    SF -->|"launch + env vars"| app1
-    SF -->|"launch + env vars"| app2
+    SF -->|"launch + route by<br/>X-Test-Backend header"| app1
+    SF -->|"launch + route by<br/>X-Test-Backend header"| app2
+    app1 -.->|"POST /_ready"| SF
+    app2 -.->|"POST /_ready"| SF
 
     subgraph app1["App Process (default)"]
         K1["Kestrel"]
         INJ1["Injected Infrastructure"]
-        INJ1 -->|"POST /_ready"| SF
     end
 
     subgraph app2["App Process (overrides)"]
         K2["Kestrel"]
         INJ2["Injected Infrastructure"]
-        INJ2 -->|"POST /_ready"| SF
     end
 ```
 
-The test process owns the browser and a YARP reverse proxy. App processes are launched as child processes with environment variables that inject test infrastructure — no source changes required. Each app process calls back when ready, and the proxy routes browser traffic by header.
+The test process owns the browser and a YARP reverse proxy managed by `ServerFixture`. App processes are launched as child processes with environment variables that inject test infrastructure — no source changes required. Each app process calls back when ready, and the proxy routes browser traffic to the correct backend by the `X-Test-Backend` header.
 
 ---
 

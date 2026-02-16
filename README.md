@@ -286,29 +286,25 @@ Each browser runs in a separate job with per-browser caching and artifact upload
 
 ```mermaid
 graph TD
-    subgraph test["Test Process — xUnit V3 + Playwright"]
-        BT["BrowserTest<br/><i>routing headers · tracing · video · artifact retention</i>"]
-        SF["ServerFixture&lt;TTestAssembly&gt;"]
-        YARP["YARP Reverse Proxy<br/><i>routes by X-Test-Backend header</i>"]
-        SI["ServerInstance(s)<br/><i>dotnet run / published exe</i>"]
-
-        BT --> SF
-        SF --> YARP
-        YARP -->|"HTTP"| SI
+    subgraph test["Test Process"]
+        XT["xUnit V3"] --> PW["Playwright"]
+        PW --> SF["ServerFixture<br/>(YARP Proxy)"]
     end
 
-    subgraph app["App Process — Blazor · injected via startup hooks · zero app changes"]
-        RNS["ReadinessNotificationService"]
-        PPW["ParentProcessWatcher"]
-        TSC["TestSessionContext"]
-        TLP["TestLockProvider"]
-        TSO["TestServiceOverrideObserver"]
-        TISF["TestInfrastructureStartupFilter"]
+    SF -->|"launch + route by<br/>X-Test-Backend header"| app1
+    SF -->|"launch + route by<br/>X-Test-Backend header"| app2
+    app1 -.->|"POST /_ready"| SF
+    app2 -.->|"POST /_ready"| SF
+
+    subgraph app1["App Process (default)"]
+        K1["Kestrel"]
+        INJ1["Injected Infrastructure"]
     end
 
-    SI -->|"push-based readiness<br/>(POST callback)"| SF
-    SI -->|"auto-terminate<br/>on test crash"| PPW
-    SI -.->|"launches"| app
+    subgraph app2["App Process (overrides)"]
+        K2["Kestrel"]
+        INJ2["Injected Infrastructure"]
+    end
 ```
 
 For details, see [docs/architecture.md](docs/architecture.md).
