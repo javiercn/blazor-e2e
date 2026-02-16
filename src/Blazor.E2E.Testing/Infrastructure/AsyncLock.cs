@@ -30,9 +30,9 @@ public sealed class AsyncLock : IAsyncDisposable
         _released = true;
         using var client = new HttpClient();
         await client.PostAsync(
-            $"{_server.AppUrl}/_test/lock/release?key={_key}", content: null);
+            $"{_server.AppUrl}/_test/lock/release?key={_key}", content: null).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync() => await ReleaseAsync();
+    public async ValueTask DisposeAsync() => await ReleaseAsync().ConfigureAwait(false);
 }

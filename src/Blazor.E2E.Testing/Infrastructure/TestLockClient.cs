@@ -39,7 +39,7 @@ public class TestLockClient
         ServerInstance server, IBrowserContext context)
     {
         var sessionId = Guid.NewGuid().ToString("N")[..8];
-        await context.SetTestSession(server, sessionId);
+        await context.SetTestSession(server, sessionId).ConfigureAwait(false);
         return new TestLockClient(server, sessionId);
     }
 

@@ -87,4 +87,5 @@ public class GenerateE2EManifest : Task
         Log.LogMessage(MessageImportance.High, "Generated E2E manifest: {0}", ManifestPath);
         return true;
     }
+
 }

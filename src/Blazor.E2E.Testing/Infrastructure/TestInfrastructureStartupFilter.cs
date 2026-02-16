@@ -35,7 +35,7 @@ internal class TestInfrastructureStartupFilter : IStartupFilter
                     if (string.IsNullOrEmpty(key))
                     {
                         context.Response.StatusCode = 400;
-                        await context.Response.WriteAsync("Missing 'key' query parameter.");
+                        await context.Response.WriteAsync("Missing 'key' query parameter.").ConfigureAwait(false);
                         return;
                     }
 
@@ -47,7 +47,7 @@ internal class TestInfrastructureStartupFilter : IStartupFilter
                     return;
                 }
 
-                await nextMiddleware();
+                await nextMiddleware().ConfigureAwait(false);
             });
 
             next(app);
