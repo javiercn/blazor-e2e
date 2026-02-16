@@ -5,17 +5,27 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Blazor.E2E.Testing.Infrastructure;
 
-// Injected into the Blazor app via ASPNETCORE_HOSTINGSTARTUPASSEMBLIES env var.
-// Adds:
-//   - Readiness notification service that POSTs to the test harness when the app starts
-//   - Parent PID watcher for auto-termination on test crash
-//   - TestSessionContext + TestLockProvider + middleware for deterministic async state control
-//   - Static method service overrides (when E2E_TEST_SERVICES_TYPE + E2E_TEST_SERVICES_METHOD are set)
-//
-// The [assembly: HostingStartup] attribute is NOT in this file — it is emitted by the
-// source generator into the consuming test assembly.
-internal class TestReadinessHostingStartup : IHostingStartup
+/// <summary>
+/// <see cref="IHostingStartup"/> that registers all E2E test infrastructure
+/// services into the Blazor app under test. Injected via the
+/// <c>ASPNETCORE_HOSTINGSTARTUPASSEMBLIES</c> environment variable.
+/// </summary>
+/// <remarks>
+/// <para>Registers:</para>
+/// <list type="bullet">
+///   <item>Readiness notification service that POSTs to the test harness when the app starts</item>
+///   <item>Parent PID watcher for auto-termination on test crash</item>
+///   <item><see cref="TestSessionContext"/> + <see cref="TestLockProvider"/> + middleware for deterministic async state control</item>
+///   <item>Static method service overrides (when <c>E2E_TEST_SERVICES_TYPE</c> + <c>E2E_TEST_SERVICES_METHOD</c> are set)</item>
+/// </list>
+/// <para>
+/// The <c>[assembly: HostingStartup]</c> attribute is NOT in this file — it is emitted by the
+/// source generator into the consuming test assembly.
+/// </para>
+/// </remarks>
+public class TestReadinessHostingStartup : IHostingStartup
 {
+    /// <inheritdoc />
     public void Configure(IWebHostBuilder builder)
     {
         builder.ConfigureServices(services =>
@@ -36,24 +46,76 @@ internal class TestReadinessHostingStartup : IHostingStartup
 
         if (!string.IsNullOrEmpty(overrideTypeName) && !string.IsNullOrEmpty(overrideMethodName))
         {
-            var type = Type.GetType(overrideTypeName)
-                ?? throw new InvalidOperationException(
-                    $"Could not resolve service override type '{overrideTypeName}'. " +
-                    "Ensure the type name is assembly-qualified and the assembly is loadable.");
+            // Try the source-generated resolver first (no reflection on the target method)
+            Action<IServiceCollection>? configureServices = TryResolveViaGeneratedResolver(overrideTypeName, overrideMethodName);
 
-            var method = type.GetMethod(overrideMethodName,
-                    BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
-                    null, [typeof(IServiceCollection)], null)
-                ?? throw new InvalidOperationException(
-                    $"Could not find static method '{overrideMethodName}(IServiceCollection)' on type '{type.FullName}'.");
-
-            Action<IServiceCollection> configureServices = services =>
+            // Fall back to reflection if the resolver didn't handle it
+            if (configureServices is null)
             {
-                method.Invoke(null, [services]);
-            };
+                var type = Type.GetType(overrideTypeName)
+                    ?? throw new InvalidOperationException(
+                        $"Could not resolve service override type '{overrideTypeName}'. " +
+                        "Ensure the type name is assembly-qualified and the assembly is loadable.");
+
+                var method = type.GetMethod(overrideMethodName,
+                        BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                        null, [typeof(IServiceCollection)], null)
+                    ?? throw new InvalidOperationException(
+                        $"Could not find static method '{overrideMethodName}(IServiceCollection)' on type '{type.FullName}'.");
+
+                configureServices = services =>
+                {
+                    method.Invoke(null, [services]);
+                };
+            }
 
             DiagnosticListener.AllListeners.Subscribe(
                 new TestServiceOverrideObserver(configureServices));
+        }
+    }
+
+    static Action<IServiceCollection>? TryResolveViaGeneratedResolver(
+        string overrideTypeName, string overrideMethodName)
+    {
+        try
+        {
+            // The generated resolver lives in the test assembly, which is identified
+            // by ASPNETCORE_HOSTINGSTARTUPASSEMBLIES (set by ServerInstance).
+            var assemblyName = Environment.GetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES");
+            if (string.IsNullOrEmpty(assemblyName))
+            {
+                return null;
+            }
+
+            Assembly? testAssembly = null;
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (asm.GetName().Name == assemblyName)
+                {
+                    testAssembly = asm;
+                    break;
+                }
+            }
+
+            if (testAssembly is null)
+            {
+                return null;
+            }
+
+            // The source generator emits this well-known type in every test assembly
+            var resolverType = testAssembly.GetType("Blazor.E2E.Testing.Generated.ServiceOverrideResolver");
+            if (resolverType is null)
+            {
+                return null;
+            }
+
+            var resolver = (IE2EServiceOverrideResolver)Activator.CreateInstance(resolverType)!;
+            return resolver.TryResolve(overrideTypeName, overrideMethodName);
+        }
+        catch
+        {
+            // If anything goes wrong with the generated resolver, fall back to reflection
+            return null;
         }
     }
 }

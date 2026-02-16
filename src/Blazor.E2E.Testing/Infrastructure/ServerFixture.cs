@@ -93,7 +93,7 @@ public class ServerFixture<TTestAssembly> : IAsyncLifetime where TTestAssembly :
         _proxyApp.MapReverseProxy();
         _proxyApp.Urls.Add(ProxyUrl);
 
-        await _proxyApp.StartAsync();
+        await _proxyApp.StartAsync().ConfigureAwait(false);
 
         _configProvider = _proxyApp.Services.GetRequiredService<InMemoryConfigProvider>();
     }
@@ -134,7 +134,7 @@ public class ServerFixture<TTestAssembly> : IAsyncLifetime where TTestAssembly :
             return existing;
         }
 
-        await _startLock.WaitAsync();
+        await _startLock.WaitAsync().ConfigureAwait(false);
         try
         {
             // Double-check after acquiring lock
@@ -164,7 +164,7 @@ public class ServerFixture<TTestAssembly> : IAsyncLifetime where TTestAssembly :
 
             try
             {
-                await instance.LaunchAsync(appEntry, options, _testAssemblyLocation, _testAssemblyName, readyUrl, readyTcs.Task);
+                await instance.LaunchAsync(appEntry, options, _testAssemblyLocation, _testAssemblyName, readyUrl, readyTcs.Task).ConfigureAwait(false);
             }
             finally
             {
@@ -191,7 +191,7 @@ public class ServerFixture<TTestAssembly> : IAsyncLifetime where TTestAssembly :
         {
             try
             {
-                await instance.DisposeAsync();
+                await instance.DisposeAsync().ConfigureAwait(false);
             }
             catch
             {
@@ -203,8 +203,8 @@ public class ServerFixture<TTestAssembly> : IAsyncLifetime where TTestAssembly :
         // Stop the YARP proxy
         if (_proxyApp is not null)
         {
-            await _proxyApp.StopAsync();
-            await _proxyApp.DisposeAsync();
+            await _proxyApp.StopAsync().ConfigureAwait(false);
+            await _proxyApp.DisposeAsync().ConfigureAwait(false);
         }
 
         _startLock.Dispose();

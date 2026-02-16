@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -22,6 +23,8 @@ public class ServerInstance : IAsyncDisposable
     private Process? _process;
     private readonly string _proxyUrl;
     private readonly Action<string>? _onDisposed;
+    private readonly StringBuilder _stdoutBuffer = new();
+    private readonly StringBuilder _stderrBuffer = new();
 
     /// <summary>
     /// Unique identifier for this server instance (used for <c>X-Test-Backend</c> header).
@@ -98,7 +101,7 @@ public class ServerInstance : IAsyncDisposable
         startInfo.Environment["ASPNETCORE_URLS"] = AppUrl;
         startInfo.Environment["ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"] = testAssemblyName;
         startInfo.Environment["DOTNET_STARTUP_HOOKS"] = testAssemblyLocation;
-        startInfo.Environment["TEST_PARENT_PID"] = Environment.ProcessId.ToString();
+        startInfo.Environment["TEST_PARENT_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
 
         // Readiness callback: the app POSTs to this URL when ApplicationStarted fires
@@ -126,16 +129,34 @@ public class ServerInstance : IAsyncDisposable
         _process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Failed to start process for '{AppName}'.");
 
-        _ = DrainStreamAsync(_process.StandardOutput, $"[{AppName}:{Id}] ");
-        _ = DrainStreamAsync(_process.StandardError, $"[{AppName}:{Id} ERR] ");
+        _ = DrainStreamAsync(_process.StandardOutput, $"[{AppName}:{Id}] ", _stdoutBuffer);
+        _ = DrainStreamAsync(_process.StandardError, $"[{AppName}:{Id} ERR] ", _stderrBuffer);
 
-        // Wait for the app to signal readiness via the callback, with timeout as fallback
+        // Wait for the app to signal readiness via the callback, with timeout as fallback.
+        // Also monitor for early process exit to fail fast with diagnostics.
         var timeoutTask = Task.Delay(options.ReadinessTimeoutMs);
-        var completed = await Task.WhenAny(readySignal, timeoutTask);
+        var processExitTask = _process.WaitForExitAsync();
+        var completed = await Task.WhenAny(readySignal, timeoutTask, processExitTask).ConfigureAwait(false);
+
+        if (completed == processExitTask)
+        {
+            // Give drain tasks a moment to capture remaining output
+            await Task.Delay(100).ConfigureAwait(false);
+            var output = GetCapturedOutput();
+            throw new InvalidOperationException(
+                $"App '{AppName}' process exited with code {_process.ExitCode} before signaling readiness. " +
+                $"Project: {appEntry.ProjectPath ?? "(published)"}.\n" +
+                $"--- Captured output ---\n{output}");
+        }
+
         if (completed == timeoutTask)
         {
+            var output = GetCapturedOutput();
             throw new TimeoutException(
-                $"App '{AppName}' did not signal readiness within {options.ReadinessTimeoutMs}ms.");
+                $"App '{AppName}' did not signal readiness within {options.ReadinessTimeoutMs}ms. " +
+                $"Process still running: {!_process.HasExited}. " +
+                $"Project: {appEntry.ProjectPath ?? "(published)"}.\n" +
+                $"--- Captured output ---\n{output}");
         }
     }
 
@@ -147,7 +168,7 @@ public class ServerInstance : IAsyncDisposable
         if (_process is { HasExited: false })
         {
             _process.Kill(entireProcessTree: true);
-            await _process.WaitForExitAsync();
+            await _process.WaitForExitAsync().ConfigureAwait(false);
         }
 
         _process?.Dispose();
@@ -200,12 +221,16 @@ public class ServerInstance : IAsyncDisposable
         return port;
     }
 
-    static async Task DrainStreamAsync(StreamReader reader, string prefix)
+    static async Task DrainStreamAsync(StreamReader reader, string prefix, StringBuilder buffer)
     {
         try
         {
-            while (await reader.ReadLineAsync() is { } line)
+            while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
+                lock (buffer)
+                {
+                    buffer.AppendLine(line);
+                }
                 Console.WriteLine($"{prefix}{line}");
             }
         }
@@ -213,5 +238,27 @@ public class ServerInstance : IAsyncDisposable
         {
             // Process exited
         }
+    }
+
+    string GetCapturedOutput()
+    {
+        var sb = new StringBuilder();
+        lock (_stdoutBuffer)
+        {
+            if (_stdoutBuffer.Length > 0)
+            {
+                sb.AppendLine("[STDOUT]");
+                sb.Append(_stdoutBuffer);
+            }
+        }
+        lock (_stderrBuffer)
+        {
+            if (_stderrBuffer.Length > 0)
+            {
+                sb.AppendLine("[STDERR]");
+                sb.Append(_stderrBuffer);
+            }
+        }
+        return sb.Length > 0 ? sb.ToString() : "(no output captured)";
     }
 }

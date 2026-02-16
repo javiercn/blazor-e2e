@@ -741,3 +741,135 @@ Created `.github/dependabot.yml`:
 ### Commit
 
 `Phase 9: GitHub Actions CI (steps 28-30)` — pushed to `main`.
+
+---
+
+## Phase 8: Documentation (Steps 25–27)
+
+### Step 25 — README.md
+
+Replaced the placeholder `README.md` with a comprehensive document covering:
+
+- **Problem statement** — 1 paragraph explaining why `WebApplicationFactory` isn't sufficient for Blazor E2E testing
+- **Quick start** — 6-step guide: install package → create test project (`.csproj` with `<E2EApp>true</E2EApp>`) → define fixture boilerplate (`E2ETestAssembly`, `E2ECollection`) → install Playwright browsers → write first test (complete code sample using `ServerFixture<T>`, `StartServerAsync<App>()`, `WithServerRouting`, Playwright assertions) → run
+- **Feature table** — 10 features with descriptions and links to sample projects under `test/samples/`
+- **Architecture overview** — Text-based diagram showing test process (ServerFixture, YARP proxy, ServerInstance) and app process (injected services: ReadinessNotificationService, ParentProcessWatcher, TestSessionContext, TestLockProvider, TestInfrastructureStartupFilter, TestServiceOverrideObserver)
+- **Configuration reference** — Tables for environment variables (`PLAYWRIGHT_RECORD_VIDEO`), MSBuild properties (`UsePublishedApp`, `CompressionEnabled`), `ServerStartOptions` properties (`ReadinessTimeoutMs`, `EnvironmentVariables`), and manifest `<E2EApp>` metadata
+- **Troubleshooting** — 5 common issues: Playwright browser not installed, .NET 10 SDK compression build failure, app readiness timeout (with timeout tuning example), Blazor Server circuit delay (use `WaitForInteractiveAsync`), viewing Playwright traces
+- **Requirements** — .NET 10 SDK, xUnit V3, Playwright, Chromium
+- **License** — MIT
+
+### Step 26 — docs/architecture.md
+
+Created `docs/architecture.md` with 6 deep-dive sections:
+
+| Section | Content |
+|---|---|
+| **Injection Mechanism** | Three-layer injection: (1) source generator emits `StartupHook.g.cs` + `HostingStartupAttribute.g.cs` at compile time, (2) `DOTNET_STARTUP_HOOKS` loads test assembly before `Main()` and registers assembly resolver, (3) `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES` triggers hosting startup registration. Explains why alternatives (DOTNET_ADDITIONAL_DEPS, custom ALC) were rejected |
+| **YARP Proxy Routing** | Header-based routing via `X-Test-Backend`, `InMemoryConfigProvider` dynamic config, CDP-level header injection for WebSocket support, deduplication key computation |
+| **Readiness Protocol** | Push-based callback flow (10-step sequence), timeout safety net, parent process monitoring via `ParentProcessWatcher` |
+| **Service Override Protocol** | DiagnosticListener `"HostBuilding"` pattern, env var transport (`E2E_TEST_SERVICES_TYPE`/`E2E_TEST_SERVICES_METHOD`), reflection-based method invocation, last-registration-wins DI semantics |
+| **Async State Control Protocol** | Component table (TestLockProvider, TestSessionContext, TestInfrastructureStartupFilter, TestLockClient, AsyncLock), flow diagram (9-step sequence), explains why HTTP POST not Playwright JS, race safety, session isolation |
+| **Observability Pipeline** | TracingSession lifecycle (start → conditional save/discard based on TestState), TestState availability timing (CleaningUp phase), video recording opt-in, artifact directory structure |
+
+Also includes a **Resource Lock** section explaining prerendering verification via Playwright route interception.
+
+### Step 27 — XML doc comments
+
+Verified all 11 public types and their public members already have complete `///` XML documentation from previous implementation phases:
+
+| Type | Status |
+|---|---|
+| `ServerFixture<TTestAssembly>` | ✓ Class + all public members documented |
+| `ServerInstance` | ✓ Class + all public properties + `DisposeAsync` documented |
+| `ServerStartOptions` | ✓ Class + all public properties + `ConfigureServices` overloads documented |
+| `PlaywrightExtensions` | ✓ Class + all 11 public extension methods documented |
+| `ResourceLock` | ✓ Class + `CreateAsync`, `WaitForRequestAsync`, `ReleaseAsync`, `DisposeAsync` documented |
+| `TestLockClient` | ✓ Class + `CreateAsync`, `Lock` documented |
+| `AsyncLock` | ✓ Class + `ReleaseAsync`, `DisposeAsync` documented |
+| `TracedContext` | ✓ Class + `Context`, `Deconstruct`, `NewPageAsync`, `DisposeAsync` documented |
+| `TracingSession` | ✓ Class + `StartAsync`, `DisposeAsync` documented |
+| `TestLockProvider` | ✓ Class + `WaitOn`, `Release` documented |
+| `TestSessionContext` | ✓ Class + `Id` property documented |
+
+Internal types (`ReadinessNotificationService`, `ParentProcessWatcher`, `TestInfrastructureStartupFilter`, `TestServiceOverrideObserver`, `TestReadinessHostingStartup`, `E2EManifest`, `E2EAppEntry`, `E2EPublishedApp`) correctly have no XML docs per coding guidelines.
+
+No code changes needed — XML docs are complete.
+
+### Commit
+
+`Phase 8: Documentation (steps 25-27)` — pushed to `main`.
+
+---
+
+## Phase 10: Package Validation & Polish (Steps 31–33)
+
+### Step 31 — Package validation
+
+Updated `src/Blazor.E2E.Testing/Blazor.E2E.Testing.csproj` with package polish properties:
+
+**Package validation:**
+- `<EnablePackageValidation>true</EnablePackageValidation>` — API compatibility validation between versions (no baseline version for first release)
+- `<PackageReadmeFile>README.md</PackageReadmeFile>` — includes README in the NuGet package
+
+**SourceLink:**
+- `<PublishRepositoryUrl>true</PublishRepositoryUrl>` — embeds repository URL in the NuGet package
+- `<EmbedUntrackedSources>true</EmbedUntrackedSources>` — embeds source files not tracked by source control
+- `<PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="all" />` — enables source debugging (version 10.0.103 from CPM)
+
+**Symbols:**
+- `<IncludeSymbols>true</IncludeSymbols>` — generates a `.snupkg` symbols package
+- `<SymbolPackageFormat>snupkg</SymbolPackageFormat>` — uses the NuGet symbol package format
+
+**README inclusion:**
+- `<None Include="../../README.md" Pack="true" PackagePath="/" />` — packs README.md at package root
+
+**Generator inclusion fix:**
+- Added `_IncludeGeneratorInPackage` target (`BeforeTargets="_GetPackageFiles"`) to explicitly include `Blazor.E2E.Testing.Generators.dll` in `analyzers/dotnet/cs/` — the `ProjectReference` with `OutputItemType="Analyzer"` handles build-time wiring but doesn't automatically place the DLL in the package
+
+**CPM update (`Directory.Packages.props`):**
+- Added `Microsoft.SourceLink.GitHub` version 10.0.103
+
+### Step 32 — NuGet package content verification
+
+Ran `dotnet pack -c Release` and extracted the `.nupkg` to verify contents:
+
+| Expected Path | Status |
+|---|---|
+| `lib/net10.0/Blazor.E2E.Testing.dll` | ✓ Present |
+| `lib/net10.0/Blazor.E2E.Testing.xml` | ✓ Present (XML docs) |
+| `analyzers/dotnet/cs/Blazor.E2E.Testing.Generators.dll` | ✓ Present |
+| `buildTransitive/net10.0/Blazor.E2E.Testing.props` | ✓ Present |
+| `buildTransitive/net10.0/Blazor.E2E.Testing.targets` | ✓ Present |
+| `README.md` | ✓ Present at root |
+| `Blazor.E2E.Testing.1.0.0.snupkg` | ✓ Symbols package generated |
+
+No unwanted files leak into the package — only the expected NuGet metadata files (`[Content_Types].xml`, `.nuspec`, `_rels/.rels`, `package/services/metadata/`) alongside the library content.
+
+### Step 33 — Consumer smoke test
+
+Verified package structure via Step 32 extraction (consumer smoke test is documented as optional/manual in the plan). The package layout is correct and ready for end-to-end NuGet consumption.
+
+### Commit
+
+`Phase 10: Package validation & polish (steps 31-33)` — pushed to `main`.
+
+---
+
+## Plan Complete
+
+All 10 phases (33 steps) of the Blazor.E2E.Testing library plan have been implemented:
+
+| Phase | Steps | Status |
+|---|---|---|
+| Phase 0: Repository & Solution Scaffolding | 2–4 | ✓ Complete |
+| Phase 1: Source Generator | 5–7 | ✓ Complete |
+| Phase 2: Core Library (App-side + Server Lifecycle) | 8–11 | ✓ Complete |
+| Phase 3: MSBuild Targets & Manifest Generation | 12–14 | ✓ Complete |
+| Phase 4: Playwright Extensions & Helpers | 15–18 | ✓ Complete |
+| Phase 5: xUnit V3 Integration | 19–20 | ✓ Complete (integrated into phases 2, 4, 7) |
+| Phase 6: Unit Tests | 21–22 | ✓ Complete (53 tests) |
+| Phase 7: Integration Test Samples | 23–24 | ✓ Complete (6 samples, ~26 tests) |
+| Phase 8: Documentation | 25–27 | ✓ Complete |
+| Phase 9: GitHub Actions CI | 28–30 | ✓ Complete |
+| Phase 10: Package Validation & Polish | 31–33 | ✓ Complete |

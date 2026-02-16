@@ -63,7 +63,7 @@ public static class PlaywrightExtensions
     public static async Task<TracingSession> TraceAsync(
         this IBrowserContext context, string artifactDir)
     {
-        return await TracingSession.StartAsync(context, artifactDir, s_recordVideo);
+        return await TracingSession.StartAsync(context, artifactDir, s_recordVideo).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -93,8 +93,8 @@ public static class PlaywrightExtensions
             .WithServerRouting(server)
             .WithArtifacts(artifactDir);
 
-        var context = await test.NewContext(options);
-        var session = await TracingSession.StartAsync(context, artifactDir, s_recordVideo);
+        var context = await test.NewContext(options).ConfigureAwait(false);
+        var session = await TracingSession.StartAsync(context, artifactDir, s_recordVideo).ConfigureAwait(false);
         return new TracedContext(context, session);
     }
 
@@ -117,7 +117,7 @@ public static class PlaywrightExtensions
                 Value = sessionId,
                 Url = server.TestUrl
             }
-        ]);
+        ]).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -166,18 +166,28 @@ public static class PlaywrightExtensions
     public static async Task WaitForEnhancedNavigationAsync(this IPage page, Func<Task> navigationAction)
     {
         var navTask = page.WaitForEnhancedNavigationAsync();
-        await navigationAction();
-        await navTask;
+        await navigationAction().ConfigureAwait(false);
+        await navTask.ConfigureAwait(false);
     }
+
+    // Cross-platform invalid file name characters. Path.GetInvalidFileNameChars()
+    // is OS-dependent (Linux only returns '/' and '\0'), so we use a fixed set
+    // covering Windows, macOS, and Linux to ensure consistent sanitization.
+    private static readonly HashSet<char> s_invalidFileNameChars =
+    [
+        '\\', '/', ':', '*', '?', '"', '<', '>', '|', '\0',
+        .. Enumerable.Range(1, 31).Select(i => (char)i)
+    ];
 
     /// <summary>
     /// Replaces characters that are invalid in file names with underscores.
+    /// Uses a fixed cross-platform set of invalid characters so that file names
+    /// are safe on Windows, macOS, and Linux regardless of the current OS.
     /// </summary>
     /// <param name="name">The file name to sanitize.</param>
     /// <returns>A sanitized file name safe for use on the file system.</returns>
     public static string SanitizeFileName(string name)
     {
-        var invalid = Path.GetInvalidFileNameChars();
-        return string.Concat(name.Select(c => invalid.Contains(c) ? '_' : c));
+        return string.Concat(name.Select(c => s_invalidFileNameChars.Contains(c) ? '_' : c));
     }
 }

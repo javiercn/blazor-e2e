@@ -47,7 +47,7 @@ public sealed class TracingSession : IAsyncDisposable
             Screenshots = true,
             Snapshots = true,
             Sources = true
-        });
+        }).ConfigureAwait(false);
 
         return new TracingSession(context, artifactDir, recordVideo);
     }
@@ -65,18 +65,18 @@ public sealed class TracingSession : IAsyncDisposable
         var tracePath = Path.Combine(_artifactDir, "trace.zip");
         if (shouldSave)
         {
-            await _context.Tracing.StopAsync(new() { Path = tracePath });
+            await _context.Tracing.StopAsync(new() { Path = tracePath }).ConfigureAwait(false);
         }
         else
         {
-            await _context.Tracing.StopAsync(); // discard
+            await _context.Tracing.StopAsync().ConfigureAwait(false); // discard
         }
 
         // 2. Handle video: close context to flush video files, then keep or delete
         if (_recordVideo)
         {
             var pages = _context.Pages.ToList();
-            await _context.CloseAsync(); // flushes video to disk
+            await _context.CloseAsync().ConfigureAwait(false); // flushes video to disk
 
             if (!shouldSave)
             {
@@ -84,7 +84,7 @@ public sealed class TracingSession : IAsyncDisposable
                 {
                     if (page.Video is not null)
                     {
-                        try { await page.Video.DeleteAsync(); }
+                        try { await page.Video.DeleteAsync().ConfigureAwait(false); }
                         catch { /* video file may not exist */ }
                     }
                 }

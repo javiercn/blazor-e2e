@@ -17,10 +17,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
 
@@ -33,24 +33,86 @@ jobs:
       - name: Pack
         run: dotnet pack --no-build -c Release
 
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-
-      - name: Test
-        run: dotnet test --no-build -c Release --logger trx --results-directory TestResults
+      - name: Unit Tests
+        run: dotnet test test/Blazor.E2E.Testing.Tests/ --no-build -c Release --logger trx --results-directory TestResults
 
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         if: always()
         with:
           name: test-results
           path: TestResults/
           retention-days: 14
 
-      - name: Upload sample test artifacts
-        uses: actions/upload-artifact@v4
+  e2e-tests:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      - name: Get Playwright version
+        id: playwright-version
+        run: |
+          PW_VERSION=$(dotnet list test/samples/MinimalApp.E2E.Tests/MinimalApp.E2E.Tests.csproj package --format json \
+            | jq -r '.projects[0].frameworks[0].topLevelPackages[] | select(.id == "Microsoft.Playwright.Xunit.v3") | .resolvedVersion')
+          echo "version=$PW_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ matrix.browser }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pwsh test/samples/MinimalApp.E2E.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps ${{ matrix.browser }}
+
+      - name: Install Playwright OS dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pwsh test/samples/MinimalApp.E2E.Tests/bin/Release/net10.0/playwright.ps1 install-deps ${{ matrix.browser }}
+
+      - name: E2E Tests (${{ matrix.browser }})
+        run: |
+          failed=0
+          for testproj in test/samples/*.E2E.Tests/*.csproj; do
+            echo "=== Running: $testproj (${{ matrix.browser }}) ==="
+            if ! dotnet test "$testproj" --no-build -c Release --logger trx --results-directory TestResults \
+              -- Playwright.BrowserName=${{ matrix.browser }}; then
+              failed=1
+            fi
+          done
+          exit $failed
+
+      - name: Upload E2E test results
+        uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: sample-test-artifacts
-          path: test/samples/**/TestResults/
+          name: e2e-test-results-${{ matrix.browser }}
+          path: TestResults/
+          retention-days: 14
+
+      - name: Upload E2E test artifacts
+        uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: e2e-test-artifacts-${{ matrix.browser }}
+          path: test/samples/**/test-artifacts/
           retention-days: 14
