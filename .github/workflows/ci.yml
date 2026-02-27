@@ -37,7 +37,7 @@ jobs:
         run: dotnet test test/Blazor.E2E.Testing.Tests/ --no-build -c Release --logger trx --results-directory TestResults
 
       - name: Upload test results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results
@@ -102,7 +102,7 @@ jobs:
           exit $failed
 
       - name: Upload E2E test results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-test-results-${{ matrix.browser }}
@@ -110,7 +110,7 @@ jobs:
           retention-days: 14
 
       - name: Upload E2E test artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-test-artifacts-${{ matrix.browser }}
