@@ -36,7 +36,7 @@
     <PackageVersion Include="System.Text.Json" Version="10.0.3" />
 
     <!-- SourceLink -->
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.103" />
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.201" />
   </ItemGroup>
 
 </Project>
