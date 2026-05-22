@@ -20,7 +20,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.3" />
 
     <!-- Playwright -->
-    <PackageVersion Include="Microsoft.Playwright.Xunit.v3" Version="1.58.0" />
+    <PackageVersion Include="Microsoft.Playwright.Xunit.v3" Version="1.60.0" />
 
     <!-- Source generator / Roslyn -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
